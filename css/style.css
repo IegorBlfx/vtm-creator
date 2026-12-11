@@ -868,21 +868,17 @@ select.text-input { appearance: none; background-image: linear-gradient(45deg, t
   @keyframes enter-side { from { opacity: 0; transform: translateX(18px); } }
 
   /* Обраний елемент «відгукується»: дрібні кнопки пружинять, великі картки ледь помітно */
-  .just-picked { animation: pick-pop .34s var(--ease-spring); }
-  .clan-card.just-picked, .pred-card.just-picked, .option.just-picked, .adv-card .just-picked, .tab.just-picked { animation: pick-soft .38s var(--ease-spring); }
+  .just-picked { animation: pick-pop .28s var(--ease-out); }
+  /* Великі картки не масштабуємо — це сприймається як смикання; їм вистачає зміни рамки */
+  .clan-card.just-picked, .pred-card.just-picked, .option.just-picked, .tab.just-picked { animation: none; }
   @keyframes pick-pop {
-    0% { transform: scale(.9); box-shadow: 0 0 0 0 rgba(224, 40, 58, .55); }
-    60% { transform: scale(1.08); }
-    100% { transform: scale(1); box-shadow: 0 0 0 10px rgba(224, 40, 58, 0); }
-  }
-  @keyframes pick-soft {
-    0% { transform: scale(.97); box-shadow: 0 0 0 0 rgba(224, 40, 58, .45); }
-    100% { transform: scale(1); box-shadow: 0 0 0 12px rgba(224, 40, 58, 0); }
+    0% { transform: scale(.94); box-shadow: 0 0 0 0 rgba(224, 40, 58, .5); }
+    100% { transform: scale(1); box-shadow: 0 0 0 8px rgba(224, 40, 58, 0); }
   }
 
   /* Бічна панель змінила зміст (інший клан, тип хижака) */
-  .aside-swap { animation: aside-swap .35s var(--ease-out) backwards; }
-  @keyframes aside-swap { from { opacity: .2; transform: translateY(6px); } }
+  .aside-swap > * { animation: aside-swap .3s ease backwards; }
+  @keyframes aside-swap { from { opacity: .35; } }
 
   /* Крокомір: щойно завершений крок ставить галочку, поточний розгортається */
   .step.just-done .step-num { animation: done-pop .5s var(--ease-spring) .1s backwards; }

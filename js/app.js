@@ -978,6 +978,99 @@
 
   const $view = document.getElementById('view');
 
+  // ---------- Оновлення сторінки без перебудови ----------
+  // Кроки малюються як HTML-рядок. Раніше він цілком замінював вміст, і після кожного кліку всі елементи
+  // народжувалися заново: картка під курсором «стрибала» (ефект наведення програвався з нуля), губився фокус,
+  // скидалася прокрутка бічної панелі. Тепер новий HTML накладається на наявний DOM: змінюється лише те, що змінилось.
+  const nativeInnerHTML = Object.getOwnPropertyDescriptor(Element.prototype, 'innerHTML');
+  const sameNode = (a, b) => a.nodeType === b.nodeType && a.nodeName === b.nodeName
+    && (a.nodeType !== 1 || (a.id === b.id && (a.nodeName !== 'IMG' || a.getAttribute('src') === b.getAttribute('src'))));
+
+  function syncAttrs(o, n) {
+    for (const { name } of [...o.attributes]) {
+      if (name === 'open' && o.nodeName === 'DETAILS') continue; // розгорнуте гравцем лишається розгорнутим
+      if (!n.hasAttribute(name)) o.removeAttribute(name);
+    }
+    for (const { name, value } of [...n.attributes]) {
+      if (name === 'open' && o.nodeName === 'DETAILS' && o.dataset.userToggled) continue;
+      if (o.getAttribute(name) !== value) o.setAttribute(name, value);
+    }
+  }
+
+  function morphNode(o, n) {
+    if (o.nodeType !== 1) {
+      if (o.nodeValue !== n.nodeValue) o.nodeValue = n.nodeValue;
+      return;
+    }
+    syncAttrs(o, n);
+    const focused = document.activeElement === o;
+    if (o.nodeName === 'INPUT') {
+      if (o.type === 'checkbox' || o.type === 'radio') o.checked = n.hasAttribute('checked');
+      else if (!focused && o.value !== (n.getAttribute('value') || '')) o.value = n.getAttribute('value') || '';
+      return;
+    }
+    if (o.nodeName === 'TEXTAREA') {
+      if (!focused && o.value !== n.value) o.value = n.value;
+      return;
+    }
+    morphChildren(o, n);
+    if (o.nodeName === 'SELECT') {
+      const sel = n.querySelector('option[selected]');
+      if (!focused) o.value = sel ? sel.value : (o.options[0] ? o.options[0].value : '');
+    }
+  }
+
+  function morphChildren(o, n) {
+    const fresh = [...n.childNodes];
+    fresh.forEach((nc, i) => {
+      const oc = o.childNodes[i];
+      if (!oc) o.appendChild(nc);
+      else if (sameNode(oc, nc)) morphNode(oc, nc);
+      else o.replaceChild(nc, oc);
+    });
+    while (o.childNodes.length > fresh.length) o.removeChild(o.lastChild);
+  }
+
+  Object.defineProperty($view, 'innerHTML', {
+    configurable: true,
+    get() { return nativeInnerHTML.get.call(this); },
+    set(html) {
+      const tpl = document.createElement('template');
+      tpl.innerHTML = html;
+      morphChildren(this, tpl.content);
+    },
+  });
+  // Гравець сам розгорнув чи згорнув блок — не перемикати його назад при наступному оновленні
+  $view.addEventListener('toggle', (e) => { if (e.target.nodeName === 'DETAILS') e.target.dataset.userToggled = '1'; }, true);
+
+  // Кроки вішають обробники після кожного малювання. Елементи тепер переживають оновлення,
+  // тож під час малювання запам'ятовуємо обробники й знімаємо ті, що лишилися від попереднього разу.
+  let renderPass = 0;
+  const listened = new Set();
+  function withListenerTracking(fn) {
+    const nativeAdd = EventTarget.prototype.addEventListener;
+    renderPass += 1;
+    EventTarget.prototype.addEventListener = function (type, handler, opts) {
+      if (this !== $view && this instanceof Node && $view.contains(this)) {
+        const reg = this.__vtmListeners || (this.__vtmListeners = { pass: 0, now: [], old: [] });
+        if (reg.pass !== renderPass) { reg.old = reg.old.concat(reg.now); reg.now = []; reg.pass = renderPass; }
+        reg.now.push([type, handler, opts]);
+        listened.add(this);
+      }
+      return nativeAdd.call(this, type, handler, opts);
+    };
+    try { fn(); } finally {
+      EventTarget.prototype.addEventListener = nativeAdd;
+      listened.forEach((el) => {
+        const reg = el.__vtmListeners;
+        if (reg.pass !== renderPass) { reg.old = reg.old.concat(reg.now); reg.now = []; }
+        reg.old.forEach(([type, handler, opts]) => el.removeEventListener(type, handler, opts));
+        reg.old = [];
+        if (!el.isConnected || !reg.now.length) listened.delete(el);
+      });
+    }
+  }
+
   // Портрет клану: згенерований (img/art або вбудований збіркою) → з книги (лише локально) → кольорова заглушка
   const CLAN_HUES = { brujah: 4, ventrue: 222, gangrel: 28, malkavian: 280, nosferatu: 150, toreador: 335, tremere: 250, caitiff: 40, thinblood: 190 };
   function clanArt(clan, lazy, placeholder) {
@@ -3116,6 +3209,7 @@
 
   function animateAfterRender(prevBars, prevAside) {
     if (enterDir) {
+      void $view.offsetWidth; // елементи могли пережити оновлення — перезапускаємо анімацію з нуля
       $view.classList.add('view-enter', `view-enter-${enterDir}`);
       $view.querySelectorAll('.layout > :first-child > :not(#advList):not(#advEmpty), #advList .adv-card').forEach((el, i) => {
         el.classList.add('enter-item');
@@ -3149,7 +3243,7 @@
     });
     // Бічна панель показує вже інший клан / тип хижака — м'яко проявити
     const d = $view.querySelector('#detail');
-    if (d && asideTitle() !== prevAside) d.classList.add('aside-swap');
+    if (d && asideTitle() !== prevAside) replay(d, 'aside-swap');
   }
 
   function render() {
@@ -3159,7 +3253,7 @@
     const prevBars = [...$view.querySelectorAll('.budget-bar span')].map((e) => e.style.width);
     const prevAside = asideTitle();
     $view.classList.remove('view-enter', 'view-enter-fwd', 'view-enter-back');
-    STEPS[state.step].render();
+    withListenerTracking(() => STEPS[state.step].render());
     renderChrome();
     markFirstMissing();
     if (anim) animateAfterRender(prevBars, prevAside);
