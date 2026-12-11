@@ -2617,6 +2617,7 @@
         <h1>Підсумок</h1>
         <p>Персонаж готовий. Перевірте лист і збережіть його в PDF.</p>
       </div>
+      <div class="layout summary-layout">
       <article class="sheet">
         <div class="sheet-head">
           ${clanArt(clan)}
@@ -2655,15 +2656,19 @@
         </div>
         ${storySheet()}
         ${c.notes.trim() ? `<div class="detail-section">${sectionTitle('Ким був за життя')}<p class="notes">${esc(c.notes)}</p></div>` : ''}
-        <div class="sheet-actions">
+      </article>
+      <aside class="aside summary-side">
+        <h3 class="summary-side-title">Зберегти персонажа</h3>
+        <div class="sheet-actions summary-actions">
           ${IN_ARTIFACT ? '' : '<button type="button" class="btn btn-primary" id="btnPrint">Друк</button>'}
           <button type="button" class="btn${IN_ARTIFACT ? ' btn-primary' : ''}" id="btnPdf">Зберегти PDF</button>
           <button type="button" class="btn" id="btnExport">Зберегти у файл</button>
           <button type="button" class="btn" id="btnImport">Завантажити з файлу</button>
-          <button type="button" class="btn" id="btnReset">Почати заново</button>
+          <button type="button" class="btn btn-ghost" id="btnReset">Почати заново</button>
         </div>
         <p class="todo">${IN_ARTIFACT ? 'Щоб надрукувати лист, збережіть PDF і відкрийте його — друк звідси недоступний.' : 'PDF — готовий лист формату A4 для друку чи телефона.'} Файл персонажа (.vtm.json) можна завантажити пізніше або передати іншому гравцю.</p>
-      </article>`;
+      </aside>
+      </div>`;
 
     const printBtn = document.getElementById('btnPrint');
     if (printBtn) printBtn.addEventListener('click', () => window.print());
@@ -3020,7 +3025,11 @@
     const next = document.getElementById('btnNext');
     back.disabled = state.step === 0;
     next.style.visibility = state.step === STEPS.length - 1 ? 'hidden' : 'visible';
-    next.disabled = !!missing;
+    // «Далі» не вимикаємо: натискання на заблоковану кнопку показує, чого бракує
+    next.disabled = false;
+    next.classList.toggle('is-blocked', !!missing);
+    next.setAttribute('aria-disabled', missing ? 'true' : 'false');
+    next.title = missing || '';
 
     const clan = clanById(state.clan);
     const age = ageById(state.age);
@@ -3040,11 +3049,35 @@
     renderActionbar();
   }
 
+  // Пульсує лише перше незаповнене обов'язкове поле, решта позначені спокійно
+  function markFirstMissing() {
+    const all = $view.querySelectorAll('.needs-input');
+    all.forEach((e) => e.classList.remove('is-first-missing'));
+    if (all[0]) all[0].classList.add('is-first-missing');
+  }
+
+  // Натиснули «Далі», а крок не завершено: показати перше незаповнене поле й підсвітити підказку
+  function explainMissing() {
+    const field = $view.querySelector('.needs-input');
+    if (field) {
+      field.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      const input = field.querySelector('input:not([type=hidden]), textarea, select');
+      if (input) input.focus({ preventScroll: true });
+    }
+    const msg = document.querySelector('#status span');
+    if (msg) {
+      msg.classList.remove('is-flash');
+      void msg.offsetWidth;
+      msg.classList.add('is-flash');
+    }
+  }
+
   function render() {
     hidePopover();
     while (state.step > 0 && !canOpenStep(state.step)) state.step--;
     STEPS[state.step].render();
     renderChrome();
+    markFirstMissing();
   }
 
   function goTo(i) {
@@ -3063,7 +3096,11 @@
   }
 
   document.getElementById('btnBack').addEventListener('click', () => goTo(state.step - 1));
-  document.getElementById('btnNext').addEventListener('click', () => goTo(state.step + 1));
+  document.getElementById('btnNext').addEventListener('click', () => {
+    if (STEPS[state.step].missing()) explainMissing();
+    else goTo(state.step + 1);
+  });
+  ['input', 'change'].forEach((ev) => $view.addEventListener(ev, () => requestAnimationFrame(markFirstMissing)));
 
   render();
 })();
