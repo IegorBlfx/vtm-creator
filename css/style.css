@@ -372,7 +372,7 @@ textarea.text-input { resize: vertical; min-height: 96px; line-height: 1.5; }
 .prompt-list { margin: 0; padding-left: 18px; color: #d8cec6; font-size: 14px; display: grid; gap: 6px; }
 .muted { color: var(--muted); font-size: 12px; }
 
-/* ---------- Атрибути ---------- */
+/* ---------- Характеристики ---------- */
 .attr-groups { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: start; }
 .attr-group { background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px; }
 .attr-group h3 { font: 600 11px var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--gold); margin-bottom: 4px; }
@@ -699,6 +699,10 @@ select.text-input { appearance: none; background-image: linear-gradient(45deg, t
 .form-grid .field-wide { grid-column: 1 / -1; }
 .npc-card { padding: 14px; border-radius: 10px; background: var(--bg-2); border: 1px solid var(--line); }
 .npc-card + .npc-card { margin-top: 10px; }
+.more-fields { margin-top: 12px; }
+.more-fields > summary { cursor: pointer; color: var(--muted, #a9a3a0); font-size: 0.9em; padding: 4px 0; list-style-position: inside; }
+.more-fields > summary:hover { color: inherit; }
+.more-fields[open] > summary { margin-bottom: 10px; }
 .npc-title { font: 600 11px var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--gold); margin-bottom: 10px; }
 .options-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .options-row .option { flex: 1 1 160px; }

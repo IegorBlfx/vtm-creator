@@ -1,4 +1,4 @@
-// Типи хижака базової книги V5 (укр. переклад, с. 177–180 PDF).
+// Типи хижака базової книги V5 (укр. переклад, с. 175–178).
 // specialties: варіанти спеціалізації (custom — гравець вписує деталь сам).
 // disciplines: варіанти +1 крапки дисципліни; onlyFor — обмеження за кланом.
 // gains: фіксовані бонуси й вади; picks/splits — додаткові вибори гравця.
@@ -18,7 +18,7 @@ VTM.predators = [
     gains: [
       { kind: 'background', name: 'Ресурси', dots: 1 },
     ],
-    page: 177,
+    page: 175,
   },
   {
     id: 'consensualist',
@@ -35,7 +35,7 @@ VTM.predators = [
       { kind: 'flaw', name: 'Темна таємниця (порушник Маскараду)', dots: 1 },
       { kind: 'flaw', name: 'Виняток зі здобичі (незгодні)', dots: 1 },
     ],
-    page: 178,
+    page: 176,
   },
   {
     id: 'sceneQueen',
@@ -62,7 +62,7 @@ VTM.predators = [
         ],
       },
     ],
-    page: 178,
+    page: 176,
   },
   {
     id: 'osiris',
@@ -78,9 +78,13 @@ VTM.predators = [
     gains: [],
     splits: [
       { id: 'backgrounds', label: 'Розподіліть 3 крапки', total: 3, kind: 'background', parts: ['Слава', 'Отара'] },
-      { id: 'flaws', label: 'Розподіліть 2 крапки вад', total: 2, kind: 'flaw', parts: ['Мітичні вади', 'Ворог'] },
+      // «Розподіліть 2 крапки між мітичними вадами та вадою Ворог» (с. 176): мітичні — конкретні вади з книги.
+      // steps — дозволені значення для кожної частини (Вразливість до кілків буває лише ••)
+      { id: 'flaws', label: 'Розподіліть 2 крапки вад', total: 2, kind: 'flaw',
+        parts: ['Вразливість до кілків', 'Народний засіб', 'Народна перешкода', 'Стигмати', 'Ворог'],
+        steps: [[0, 2], [0, 1, 2], [0, 1, 2], [0, 1], [0, 1, 2]] },
     ],
-    page: 178,
+    page: 176,
   },
   {
     id: 'bagger',
@@ -97,7 +101,7 @@ VTM.predators = [
       { kind: 'merit', name: 'Залізний шлунок', dots: 3 },
       { kind: 'flaw', name: 'Ворог', dots: 2 },
     ],
-    page: 179,
+    page: 177,
   },
   {
     id: 'alleycat',
@@ -113,7 +117,7 @@ VTM.predators = [
     gains: [
       { kind: 'background', name: 'Контакти (кримінальні)', dots: 3 },
     ],
-    page: 179,
+    page: 177,
   },
   {
     id: 'bloodLeech',
@@ -140,7 +144,7 @@ VTM.predators = [
         ],
       },
     ],
-    page: 179,
+    page: 177,
   },
   {
     id: 'siren',
@@ -157,7 +161,7 @@ VTM.predators = [
       { kind: 'merit', name: 'Зовнішність: Привабливість', dots: 2 },
       { kind: 'flaw', name: 'Ворог (знехтуваний коханець або ревнивий партнер)', dots: 1 },
     ],
-    page: 179,
+    page: 177,
   },
   {
     id: 'farmer',
@@ -174,7 +178,7 @@ VTM.predators = [
       { kind: 'flaw', name: 'Фермер', dots: 2 },
     ],
     maxBloodPotency: 2, // недоступно при Силі Крові 3+
-    page: 180,
+    page: 178,
   },
   {
     id: 'cleaver',
@@ -190,10 +194,10 @@ VTM.predators = [
       { kind: 'flaw', name: 'Темна таємниця (щипач)', dots: 1 },
       { kind: 'background', name: 'Отара', dots: 2 },
     ],
-    page: 180,
+    page: 178,
   },
   {
-    // Рідкокровці й більшість дитят можуть ще не мати типу хижака (с. 151)
+    // Рідкокровці й більшість дитят можуть ще не мати типу хижака (с. 149)
     id: 'undecided',
     name: 'Ще не визначився',
     icon: 'sprout',
@@ -202,6 +206,6 @@ VTM.predators = [
     disciplines: [],
     gains: [],
     onlyNewKindred: true,
-    page: 151,
+    page: 149,
   },
 ];

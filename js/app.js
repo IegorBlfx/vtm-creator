@@ -3,7 +3,7 @@
 
   const STORAGE_KEY = 'vtm5-character-v1';
   const BASE_HUMANITY = 7;
-  // Якщо всі гравці — дитята, Оповідач може дозволити старт із Людяністю 8 (с. 151)
+  // Якщо всі гравці — дитята, Оповідач може дозволити старт із Людяністю 8 (с. 149)
   const baseHumanity = () => BASE_HUMANITY + (state.age === 'childe' && state.humanity8 ? 1 : 0);
 
   const clanById = (id) => VTM.clans.find((c) => c.id === id) || null;
@@ -13,9 +13,22 @@
 
   // ---------- Стан ----------
 
+  // Посилання від Оповідача: ?sect=camarilla&chronicle=Чикаго%202016 — заповнює ці поля за гравця
+  const PRESET = (() => {
+    try {
+      const q = new URLSearchParams(window.location.search);
+      const sect = q.get('sect') || '';
+      return { sect: ['camarilla', 'anarchs', 'autarkis'].includes(sect) ? sect : '', chronicle: (q.get('chronicle') || '').slice(0, 120) };
+    } catch (e) { return { sect: '', chronicle: '' }; }
+  })();
+  function applyPreset(st) {
+    if (PRESET.chronicle && st.concept && !st.concept.chronicle.trim()) st.concept.chronicle = PRESET.chronicle;
+    if (PRESET.sect && st.story && !st.story.sect) st.story.sect = PRESET.sect;
+    return st;
+  }
   const emptyPredatorChoices = () => ({ specialty: null, specialtyDetail: '', discipline: null, picks: {}, splits: {} });
   const emptyConcept = () => ({ name: '', concept: '', chronicle: '', sire: '', ambition: '', desire: '', notes: '' });
-  const emptyState = () => ({
+  const emptyState = () => applyPreset({
     step: 0, clan: null, age: null, generation: null, predator: null, pred: emptyPredatorChoices(),
     concept: emptyConcept(), attrs: {},
     skillDist: null, skills: {}, specs: { auto: {}, freeSkill: null, freeText: '' },
@@ -24,8 +37,10 @@
     views: [{ uid: 'v1', conviction: '', touchstone: '', touchstoneWho: '' }],
     xp: emptyXp(),
     story: emptyStory(), humanity8: false,
+    // Рідкокровцям книга радить узяти додаткову опору (с. 149) — без окремого переконання
+    extraTouch: { touchstone: '', touchstoneWho: '' },
   });
-  // Зв'язки та історія (с. 136, 142–153): мапа зв'язків, Маска, секта, уточнення клану
+  // Зв'язки та історія (с. 136, 140–151): мапа зв'язків, Маска, секта, уточнення клану
   function emptyStory() {
     return {
       sect: '', sectOther: '', maskName: '', kindredName: '', nightJob: '',
@@ -37,13 +52,21 @@
   }
   // Покупки за досвід зберігаємо окремо від стартового розподілу
   function emptyXp() {
-    return { attrs: {}, skills: {}, discs: {}, powers: {}, specs: [], advs: [], bp: 0, rituals: [] };
+    return { attrs: {}, skills: {}, discs: {}, powers: {}, specs: [], advs: [], bp: 0, rituals: [], recipes: [] };
+  }
+
+  // Сір раніше вписувався ще й у концепті — тепер лише в «Зв'язках»: переносимо старе значення
+  function migrate(st) {
+    const old = st.concept && typeof st.concept.sire === 'string' ? st.concept.sire.trim() : '';
+    if (old && st.story && st.story.sire && !st.story.sire.name.trim()) st.story.sire.name = old;
+    if (st.concept) st.concept.sire = '';
+    return st;
   }
 
   function loadState() {
     try {
       const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
-      if (saved && typeof saved === 'object') return Object.assign(emptyState(), saved);
+      if (saved && typeof saved === 'object') return applyPreset(migrate(Object.assign(emptyState(), saved)));
     } catch (e) { /* немає сховища — працюємо без нього */ }
     return emptyState();
   }
@@ -66,12 +89,12 @@
 
   const isThinBlood = (clan) => !!clan && clan.id === 'thinblood';
 
+  // Рідкокровці — 14–16 покоління незалежно від віку: серед неонатів вони рідкісні, але можливі (с. 140)
   function generationOptions(age, clan) {
-    return isThinBlood(clan) ? age.thinBloodGenerations || [] : age.generations;
+    return isThinBlood(clan) ? VTM.thinBloodGenerations : age.generations;
   }
 
-  function ageAvailability(age, clan) {
-    if (isThinBlood(clan) && !age.thinBloodGenerations) return { ok: false, reason: 'Рідкокровці можуть бути лише дитятами' };
+  function ageAvailability() {
     return { ok: true };
   }
 
@@ -116,9 +139,12 @@
     return null;
   }
 
+  // Рідкокровці не вибирають тип хижака (с. 149) — для них крок необов'язковий
+  const predatorOptional = () => isThinBlood(clanById(state.clan));
+
   function predatorMissing() {
     const pred = predById(state.predator);
-    if (!pred) return 'Оберіть тип хижака';
+    if (!pred) return predatorOptional() ? null : 'Оберіть тип хижака';
     if (!predatorAvailability(pred, clanById(state.clan)).ok) return 'Оберіть інший тип хижака';
     const c = state.pred;
     if (pred.specialties.length && c.specialty == null) return 'Оберіть спеціалізацію';
@@ -129,11 +155,17 @@
       if (c.picks[pick.id] == null) return pick.label;
     }
     for (const split of pred.splits || []) {
-      const vals = c.splits[split.id] || [];
+      const vals = splitValues(split);
       const sum = vals.reduce((a, b) => a + b, 0);
       if (sum !== split.total) return `${split.label} (${sum}/${split.total})`;
     }
     return null;
+  }
+
+  // Значення розподілу; збережений масив іншої довжини (стара версія) — скидаємо
+  function splitValues(split) {
+    const vals = state.pred.splits[split.id];
+    return Array.isArray(vals) && vals.length === split.parts.length ? vals : split.parts.map(() => 0);
   }
 
   function conceptMissing() {
@@ -178,7 +210,7 @@
     return skill ? { skill: skill.id, text: spec.custom ? state.pred.specialtyDetail.trim() : spec.spec } : null;
   }
 
-  // Немає крапок у навичці спеціалізації типу хижака — натомість +1 крапка в цій навичці (с. 151)
+  // Немає крапок у навичці спеціалізації типу хижака — натомість +1 крапка в цій навичці (с. 149)
   function predatorBonusSkill() {
     const ps = predatorSpecialty();
     return ps && state.skillDist && !skillValue(ps.skill) ? ps.skill : null;
@@ -192,8 +224,10 @@
     const list = [];
     const ps = predatorSpecialty();
     if (ps && skillValue(ps.skill)) list.push(Object.assign({ source: 'predator' }, ps));
+    // Перша крапка у Виступі, Знаннях, Науці чи Ремеслі — звідки б вона не прийшла — дає спеціалізацію (с. 145)
     VTM.freeSpecialtySkills.forEach((id) => {
-      if (skillValue(id)) list.push({ source: 'auto', skill: id, text: (state.specs.auto[id] || '').trim() });
+      const has = withXp ? finalSkill(id) : skillBase(id);
+      if (has) list.push({ source: 'auto', skill: id, text: (state.specs.auto[id] || '').trim() });
     });
     if (state.specs.freeSkill) list.push({ source: 'free', skill: state.specs.freeSkill, text: state.specs.freeText.trim() });
     if (withXp) state.xp.specs.forEach((s) => { if (s.skill) list.push({ source: 'xp', skill: s.skill, text: s.text.trim() }); });
@@ -213,10 +247,13 @@
     const emptyAuto = specs.find((s) => s.source === 'auto' && !s.text);
     if (emptyAuto) return `Вкажіть безплатну спеціалізацію: ${skillById(emptyAuto.skill).name}`;
     const free = specs.find((s) => s.source === 'free');
-    if (!free || !skillValue(free.skill) || !free.text) return 'Оберіть безплатну спеціалізацію';
+    if (!free || !skillBase(free.skill) || !free.text) return 'Оберіть безплатну спеціалізацію';
     const over = VTM.skills.find((s) => !VTM.unlimitedSpecialtySkills.includes(s.id)
-      && specs.filter((x) => x.skill === s.id).length > skillValue(s.id));
-    if (over) return `Забагато спеціалізацій у навичці ${over.name} (не більше, ніж крапок)`;
+      && specs.filter((x) => x.skill === s.id).length > skillBase(s.id));
+    if (over) {
+      const fromPred = specs.some((x) => x.skill === over.id && x.source === 'predator');
+      return `Забагато спеціалізацій у навичці ${over.name}: не більше, ніж крапок (с. 159)${fromPred ? ' — спеціалізація від типу хижака теж рахується; додайте крапку або оберіть іншу безплатну' : ''}`;
+    }
     return null;
   }
 
@@ -232,8 +269,12 @@
     return clan.disciplines;
   }
 
-  // Підсумкові крапки: стартові + 1 від типу хижака
+  // Рідкокровець-алхімік: 1 крапка й один рецепт Алхімії рідкокровців (с. 184)
+  const isAlchemist = () => isThinBlood(clanById(state.clan)) && state.advs.some((x) => x.id === 'thinBloodAlchemist');
+
+  // Підсумкові крапки: стартові + 1 від типу хижака (Алхімія — від чесноти)
   function disciplineDots(id) {
+    if (id === 'thinBloodAlchemy') return isAlchemist() ? 1 : 0;
     const extra = state.pred.discipline === id && !isThinBlood(clanById(state.clan)) ? 1 : 0;
     return (state.discDots[id] || 0) + extra;
   }
@@ -273,7 +314,6 @@
       const blocked = chosen.map(powerById).find((p) => powerBlocker(p));
       if (blocked) return `${blocked.name}: ${powerBlocker(blocked).toLowerCase()}`;
     }
-    if (disciplineDots('bloodSorcery') && !state.ritual) return 'Оберіть ритуал Чарів Крові';
     return null;
   }
 
@@ -290,8 +330,13 @@
   function autoAdvantages() {
     const list = [];
     const r = predatorResult();
-    if (r) r.items.forEach((it) => list.push(Object.assign({ source: `тип хижака · ${r.pred.name}`, adv: advByName(it.name) }, it)));
     const clan = clanById(state.clan);
+    // Те, що клан узагалі не може мати (Носферату — чесноти зовнішності, с. 91), тип хижака не дає
+    if (r) r.items.forEach((it) => {
+      const adv = advByName(it.name);
+      if (adv && clan && adv.forbidClans && adv.forbidClans.includes(clan.id)) return;
+      list.push(Object.assign({ source: `тип хижака · ${r.pred.name}`, adv }, it));
+    });
     if (clan && clan.id === 'caitiff') list.push({ kind: 'flaw', name: 'Недовіра', dots: 1, source: 'клан · Каїтифи', adv: advById('suspect') });
     if (clan && clan.id === 'nosferatu') list.push({ kind: 'flaw', name: 'Відразливість', dots: 2, source: 'прокляття Носферату', adv: advById('repulsive') });
     return list;
@@ -314,13 +359,25 @@
     return spent;
   }
 
-  // Найвищий рівень запису серед обраного й автоматичного (0 — немає)
+  // Рівень запису: найвищий серед обраного й автоматичного (0 — немає).
+  // Покупка за досвід raise: true — приріст до наявної переваги; інакше — новий запис зі своїм рівнем
+  // (так купують ще один Контакт чи Союзника: multi).
   function ownedDots(id, ignoreUid, withXp) {
     let best = 0;
-    const own = withXp ? state.advs.concat(state.xp.advs) : state.advs;
-    own.forEach((x) => { if (x.id === id && x.uid !== ignoreUid) best = Math.max(best, x.dots || 1); });
+    state.advs.forEach((x) => { if (x.id === id && x.uid !== ignoreUid) best = Math.max(best, x.dots || 1); });
     autoAdvantages().forEach((x) => { if (x.adv && x.adv.id === id) best = Math.max(best, x.dots || 1); });
+    if (withXp) {
+      state.xp.advs.forEach((x) => { if (x.id === id && x.uid !== ignoreUid && !x.raise) best = Math.max(best, x.dots || 1); });
+      state.xp.advs.forEach((x) => { if (x.id === id && x.uid !== ignoreUid && x.raise) best += x.dots || 1; });
+    }
     return best;
+  }
+
+  // Чи є хоч одна покупка за досвід
+  function xpHasPurchases() {
+    const x = state.xp;
+    return Object.keys(x.attrs).length || Object.keys(x.skills).length || Object.keys(x.discs).length
+      || x.specs.length || x.advs.length || x.bp || x.rituals.length || (x.recipes || []).length;
   }
 
   // Чому запис не можна взяти (або null). ignoreUid — для перевірки вже взятого
@@ -345,15 +402,39 @@
     if (spent.merits !== budget.merits) return `Переваги: ${spent.merits} / ${budget.merits} крапок`;
     if (spent.flaws !== budget.flaws) return `Вади: ${spent.flaws} / ${budget.flaws} крапок`;
     if (isThinBlood(clanById(state.clan))) {
+      if (isAlchemist() && chosenPowers('thinBloodAlchemy').length !== 1) return 'Рідкокровець-алхімік: оберіть рецепт';
       if (spent.tbMerits < 1 || spent.tbMerits > 3) return 'Оберіть 1–3 чесноти рідкокровців';
       if (spent.tbFlaws !== spent.tbMerits) return `Вад рідкокровців має бути стільки ж, скільки чеснот (${spent.tbFlaws}/${spent.tbMerits})`;
     }
     const broken = state.advs.find((x) => advBlocker(advById(x.id), x.uid));
     if (broken) return `${advById(broken.id).name}: ${advBlocker(advById(broken.id), broken.uid).toLowerCase()}`;
+    const tooBig = state.advs.find((x) => smallHavenBlocker(advById(x.id), x.dots));
+    if (tooBig) return `${advById(tooBig.id).name}: ${smallHavenBlocker(advById(tooBig.id), tooBig.dots).toLowerCase()}`;
+    const curse = clanCurseProblem();
+    if (curse) return curse;
     return null;
   }
 
-  // ---------- Правила досвіду (таблиця вартості, с. 153 PDF) ----------
+  // Маленький прихисток (•) обмежує деякі вигоди (Бібліотека — лише 1 крапка, с. 190)
+  function smallHavenBlocker(a, level, withXp) {
+    if (!a.smallHavenMax || ownedDots('haven', null, withXp) !== 1 || level <= a.smallHavenMax) return null;
+    return `Маленький прихисток — не більше ${a.smallHavenMax} крапки`;
+  }
+
+  // Кланове прокляття рідкокровця: зі Звіриним норовом — Бруха чи Ґанґрел, із Чіпкою Кров'ю — Тремі (с. 183)
+  function clanCurseProblem() {
+    const curse = state.advs.find((x) => x.id === 'clanCurse');
+    if (!curse) return null;
+    const temper = state.advs.some((x) => x.id === 'bestialTemper');
+    const catenating = state.advs.some((x) => x.id === 'catenatingBlood');
+    const note = (curse.note || '').toLowerCase();
+    if (temper && catenating) return 'Кланове прокляття: зі Звіриним норовом і Чіпкою Кров’ю одночасно прокляття не обрати';
+    if (temper && !/брух|ґанґрел|гангрел/.test(note)) return 'Кланове прокляття: зі Звіриним норовом — лише прокляття Брухи чи Ґанґрела';
+    if (catenating && !/тремі|тремер/.test(note)) return 'Кланове прокляття: із Чіпкою Кров’ю — лише прокляття Тремі';
+    return null;
+  }
+
+  // ---------- Правила досвіду (таблиця вартості, с. 151) ----------
 
   const xpAvailable = () => (ageById(state.age) || {}).xp || 0;
   const finalAttr = (id) => attrValue(id) + (state.xp.attrs[id] || 0);
@@ -377,12 +458,14 @@
     return clan.disciplines.includes(d) ? 5 : 7;
   }
 
-  // Дисципліни, які можна купувати за досвід (Чари Крові — лише Тремі й каїтифи)
+  // Дисципліни, які можна купувати за досвід. Нова позакланова потребує Крові того, хто її знає (с. 244),
+  // Чари Крові — ще й учителя (с. 277): це узгоджують з Оповідачем, сайт не забороняє.
   function xpDisciplineOptions() {
     const clan = clanById(state.clan);
-    if (!clan || isThinBlood(clan)) return [];
-    return Object.keys(VTM.disciplines).filter((d) => d !== 'thinBloodAlchemy'
-      && (d !== 'bloodSorcery' || clan.id === 'tremere' || clan.anyDisciplines));
+    // Рідкокровці докуповують крапки Алхімії «як зазвичай», якщо мають чесноту алхіміка (с. 184)
+    if (clan && isThinBlood(clan)) return isAlchemist() ? ['thinBloodAlchemy'] : [];
+    if (!clan) return [];
+    return Object.keys(VTM.disciplines).filter((d) => d !== 'thinBloodAlchemy');
   }
 
   function xpSpent() {
@@ -395,6 +478,8 @@
     total += x.advs.reduce((sum, a) => sum + a.dots * 3, 0);
     total += ladderCost(finalBloodPotency(), x.bp || 0, 10);
     total += x.rituals.reduce((sum, id) => sum + ritualById(id).level * 3, 0);
+    // Додатковий алхімічний рецепт: рівень × 3 (с. 151)
+    total += (x.recipes || []).reduce((sum, id) => sum + powerById(id).level * 3, 0);
     return total;
   }
 
@@ -408,9 +493,26 @@
 
   function xpMissing() {
     const available = xpAvailable();
-    if (!available) return null;
+    if (!available) return xpHasPurchases() ? 'Цей вік не отримує досвіду — приберіть покупки за досвід' : null;
+    // Риси не вищі за 5 (с. 144) — база могла вирости вже після покупки
+    const overA = VTM.attributes.find((a) => finalAttr(a.id) > 5);
+    if (overA) return `${overA.name}: більше 5 крапок — приберіть зайві крапки досвіду`;
+    const overS = VTM.skills.find((sk) => finalSkill(sk.id) > 5);
+    if (overS) return `${overS.name}: більше 5 крапок — приберіть зайві крапки досвіду`;
+    const overD = Object.keys(VTM.disciplines).find((d) => totalDisciplineDots(d) > 5);
+    if (overD) return `${discName(overD)}: більше 5 крапок`;
     const spent = xpSpent();
     if (spent > available) return `Перевитрата досвіду: ${spent} / ${available}`;
+    const bpMax = (VTM.generationLimits[state.generation] || { max: 0 }).max;
+    if (state.xp.bp && characterBloodPotency() > bpMax) return `Сила Крові вища за максимум покоління (${bpMax})`;
+    const badLevel = state.xp.advs.find((x) => x.raise && !advById(x.id).dots.includes(ownedDots(x.id, null, true)));
+    const smallXp = state.xp.advs.find((x) => smallHavenBlocker(advById(x.id), ownedDots(x.id, null, true), true));
+    if (smallXp) return `${advById(smallXp.id).name}: маленький прихисток — не більше ${advById(smallXp.id).smallHavenMax} крапки`;
+    if (badLevel) return `${advById(badLevel.id).name}: рівня ${ownedDots(badLevel.id, null, true)} не існує — приберіть покупку й додайте заново`;
+    const badDisc = Object.keys(state.xp.discs).find((d) => !xpDisciplineOptions().includes(d));
+    if (badDisc) return `${discName(badDisc)}: недоступна — приберіть крапки досвіду`;
+    const badRecipe = (state.xp.recipes || []).find((id) => powerById(id).level > totalDisciplineDots('thinBloodAlchemy'));
+    if (badRecipe) return `Рецепт «${powerById(badRecipe).name}» вищий за рівень Алхімії`;
     for (const d of Object.keys(state.xp.discs)) {
       const list = allPowers(d);
       const need = totalDisciplineDots(d);
@@ -421,6 +523,8 @@
     }
     const badSpec = state.xp.specs.find((s) => !s.skill || !s.text.trim());
     if (badSpec) return 'Заповніть спеціалізацію, куплену за досвід';
+    const emptyAuto = specialtyList(true).find((s) => s.source === 'auto' && !s.text);
+    if (emptyAuto) return `Вкажіть безплатну спеціалізацію: ${skillById(emptyAuto.skill).name}`;
     const specs = specialtyList(true);
     const over = VTM.skills.find((s) => !VTM.unlimitedSpecialtySkills.includes(s.id)
       && specs.filter((x) => x.skill === s.id).length > finalSkill(s.id));
@@ -437,7 +541,7 @@
   const SECTS = [
     { id: 'camarilla', name: 'Камарилья' },
     { id: 'anarchs', name: 'Рух анархів' },
-    { id: 'autarkis', name: 'Автарк (вольний)' },
+    { id: 'autarkis', name: 'Автарк' },
     { id: 'other', name: 'Інше' },
   ];
   const sectName = () => {
@@ -446,7 +550,7 @@
     return sect.id === 'other' ? state.story.sectOther.trim() : sect.name;
   };
 
-  // Переваги й вади, за якими стоять конкретні люди: їх треба внести на мапу зв'язків (с. 137, 151)
+  // Переваги й вади, за якими стоять конкретні люди: їх треба внести на мапу зв'язків (с. 149, 151)
   const PEOPLE_ADVS = {
     contacts: { label: 'контакт' },
     allies: { label: 'союзник' },
@@ -461,7 +565,7 @@
 
   function peopleList() {
     const list = [];
-    state.advs.concat(state.xp.advs).forEach((x) => {
+    state.advs.concat(state.xp.advs.filter((x) => !x.raise)).forEach((x) => {
       const meta = PEOPLE_ADVS[x.id];
       if (meta) list.push({ key: x.uid, uid: x.uid, title: advById(x.id).name, dots: x.dots, name: (x.note || '').trim(), kin: !!meta.kin, label: meta.label });
     });
@@ -479,10 +583,11 @@
     if (!st.sect || (st.sect === 'other' && !st.sectOther.trim())) return 'Оберіть секту';
     if (!st.sire.name.trim()) return 'Вкажіть сіра';
     if (!st.sire.embrace.trim()) return 'Опишіть обставини Залучення';
-    // Зв'язки в секті має кожен, крім наймолодших дитят (с. 146)
+    // Зв'язки в секті має кожен, крім наймолодших дитят (с. 144)
     if (state.age !== 'childe') {
-      const idx = st.sectNpcs.findIndex((n) => !n.name.trim() || !n.relation.trim());
-      if (idx !== -1) return `Вампір секти ${idx + 1}: ${st.sectNpcs[idx].name.trim() ? 'опишіть ставлення' : 'вкажіть ім’я'}`;
+      // Імена цих кревних зазвичай дає Оповідач (с. 144) — від гравця потрібне лише ставлення
+      const idx = st.sectNpcs.findIndex((n) => !n.relation.trim());
+      if (idx !== -1) return `Вампір секти ${idx + 1}: опишіть ставлення`;
     }
     const nameless = peopleList().find((p) => !p.name);
     if (nameless) return `Хто ваш ${nameless.label}? (${nameless.title})`;
@@ -520,7 +625,7 @@
       if (c.picks[pick.id] != null) items.push(pick.options[c.picks[pick.id]]);
     }
     for (const split of pred.splits || []) {
-      (c.splits[split.id] || []).forEach((dots, i) => {
+      splitValues(split).forEach((dots, i) => {
         if (dots > 0) items.push({ kind: split.kind, name: split.parts[i], dots });
       });
     }
@@ -547,6 +652,9 @@
       const feeding = VTM.bloodPotency[bp] && VTM.bloodPotency[bp].feeding;
       if (feeding && feeding !== '—') notes.push(`Зверніть увагу: при Силі Крові ${bp} — ${feeding.toLowerCase()}.`);
     }
+    if (clan && pred.gains.some((g) => { const a = advByName(g.name); return a && a.forbidClans && a.forbidClans.includes(clan.id); })) {
+      notes.push(`${clan.name} не можуть мати чеснот зовнішності (с. 91) — Привабливість від цього типу хижака не діє.`);
+    }
     if (isThinBlood(clan)) notes.push(clan.note);
     return notes;
   }
@@ -558,7 +666,7 @@
     { id: 'generation', title: 'Покоління', render: renderGenerationStep, missing: generationMissing },
     { id: 'predator', title: 'Тип хижака', render: renderPredatorStep, missing: predatorMissing },
     { id: 'concept', title: 'Концепт', render: renderConceptStep, missing: conceptMissing },
-    { id: 'attributes', title: 'Атрибути', render: renderAttributesStep, missing: attributesMissing },
+    { id: 'attributes', title: 'Характеристики', render: renderAttributesStep, missing: attributesMissing },
     { id: 'skills', title: 'Навички', render: renderSkillsStep, missing: skillsMissing },
     { id: 'disciplines', title: 'Дисципліни', render: renderDisciplinesStep, missing: disciplinesMissing },
     { id: 'advantages', title: 'Переваги', render: renderAdvantagesStep, missing: advantagesMissing },
@@ -781,7 +889,7 @@
               <h2>${esc(sec.title)}</h2>
               ${loreFigure(sec.id, 'lore-figure')}
               ${sec.blocks.map(loreBlock).join('')}
-              ${sec.pages ? `<div class="page-ref">Базова книга (PDF), с. ${esc(sec.pages)}</div>` : ''}
+              ${sec.pages ? `<div class="page-ref">Базова книга, с. ${esc(sec.pages)}</div>` : ''}
             </section>`).join('')}
           <footer class="lore-end">
             <p>${esc(lore.outro)}</p>
@@ -944,7 +1052,9 @@
   function clanDetail(c) {
     const discs = c.anyDisciplines
       ? '<p>Будь-які дисципліни на вибір.</p>'
-      : `<ul class="disc-list">${c.disciplines.map((d) => `<li><b>${esc(discName(d))}</b><span>${esc(VTM.disciplines[d].short)}</span></li>`).join('')}</ul>`;
+      : isThinBlood(c)
+        ? `<p>${esc('Власних дисциплін немає. Алхімію рідкокровців дає чеснота «Рідкокровець-алхімік» або досвід (с. 142).')}</p>`
+        : `<ul class="disc-list">${c.disciplines.map((d) => `<li><b>${esc(discName(d))}</b><span>${esc(VTM.disciplines[d].short)}</span></li>`).join('')}</ul>`;
     return `
       <h2 class="detail-title">${esc(c.name)}</h2>
       <div class="detail-sub">${esc(c.nickname)}</div>
@@ -953,7 +1063,7 @@
       <div class="detail-section">${sectionTitle('Прокляття', 'bane')}<p>${linkify(c.bane)}</p></div>
       ${c.compulsion ? `<div class="detail-section">${sectionTitle(`Примус · ${c.compulsion.name}`, 'compulsion')}<p>${linkify(c.compulsion.text)}</p></div>` : ''}
       ${c.note ? `<div class="callout">${linkify(c.note)}</div>` : ''}
-      <div class="page-ref">Базова книга (PDF), с. ${c.page}</div>`;
+      <div class="page-ref">Базова книга, с. ${c.page}</div>`;
   }
 
   function selectClan(id) {
@@ -1023,7 +1133,10 @@
     $view.querySelectorAll('[data-age]').forEach((el) => el.addEventListener('click', () => {
       if (el.dataset.age === state.age) return;
       const age = ageById(el.dataset.age);
-      update({ age: age.id, generation: generationOptions(age, clan)[0] });
+      // Дитя досвіду не отримує (с. 151) — покупки за досвід скидаємо
+      const patch = { age: age.id, generation: generationOptions(age, clan)[0] };
+      if (!age.xp) patch.xp = emptyXp();
+      update(patch);
       scrollDetailOnMobile();
     }));
     const root = document.getElementById('detail');
@@ -1049,7 +1162,7 @@
 
     const rows = [
       ['surge', 'Сплеск Крові', `+${fx.surge} ${fx.surge === 1 ? 'кістка' : 'кістки'}`],
-      ['rouse', 'Зцілення за звірку Збурення', `${fx.mend} ${fx.mend === 1 ? 'легке' : 'легкі'}`],
+      ['rouse', 'Відновлення ушкоджень за звірку Збурення', `${fx.mend} ${fx.mend === 1 ? 'легке' : 'легкі'}`],
       ['discipline', 'Бонус до сил дисциплін', fx.bonus ? `+${fx.bonus}` : '—'],
       ['rouse', 'Перекид звірки Збурення', fx.rouse],
       ['baneSeverity', 'Згубність прокляття', String(fx.bane)],
@@ -1067,12 +1180,12 @@
         <div class="detail-section">${sectionTitle('Людяність', 'humanity')}
           <label class="option${state.humanity8 ? ' is-checked' : ''}">
             <input type="checkbox" id="humanity8" ${state.humanity8 ? 'checked' : ''}>
-            <span>Оповідач дозволив почати з Людяністю 8 <small>можливо, якщо всі гравці грають дитятами (с. 151)</small></span>
+            <span>Оповідач дозволив почати з людяністю 8 <small>можливо, якщо всі гравці грають дитятами (с. 149)</small></span>
           </label>
         </div>` : ''}
       <div class="callout">Зазвичай усі персонажі гравців належать до одного покоління — узгодьте це з групою та Оповідачем.</div>
       ${isThinBlood(clan) ? `<div class="callout">${linkify('Рідкокровці належать до 14–16 покоління, їхня Сила Крові завжди 0.')}</div>` : ''}
-      <div class="page-ref">Базова книга (PDF), с. ${a.page}, 216–218</div>`;
+      <div class="page-ref">Базова книга, с. ${a.page}, 214–216</div>`;
   }
 
   // ---------- Крок 3: тип хижака ----------
@@ -1099,12 +1212,15 @@
       <div class="step-head">
         <h1>Оберіть тип хижака</h1>
         <p>Як ваш вампір зазвичай полює. ${termLink('predatorType', 'Тип хижака')} дає ${termLink('specialty', 'спеціалізацію')}, крапку дисципліни, ${termLink('advantages', 'переваги')} та ${termLink('flaw', 'вади')}.</p>
+        ${predatorOptional() ? `<div class="callout">Рідкокровці не вибирають тип хижака: вони ще не визначилися із цим аспектом нічного існування (с. 149). Крок можна пропустити або обрати тип за згодою Оповідача.${state.predator ? ' <button type="button" class="btn" id="btnNoPred">Без типу хижака</button>' : ''}</div>` : ''}
       </div>
       <div class="layout">
         <div class="pred-grid">${cards}</div>
         <aside class="aside" id="detail">${selected ? predatorDetail(selected, clan) : '<div class="aside-empty">Оберіть тип хижака, щоб налаштувати його бонуси</div>'}</aside>
       </div>`;
 
+    const noPred = document.getElementById('btnNoPred');
+    if (noPred) noPred.addEventListener('click', () => update({ predator: null, pred: emptyPredatorChoices() }));
     $view.querySelectorAll('[data-pred]').forEach((el) => el.addEventListener('click', () => {
       if (el.dataset.pred === state.predator) return;
       update({ predator: el.dataset.pred, pred: autoChoices(predById(el.dataset.pred), clan) });
@@ -1162,17 +1278,18 @@
       </div></div>`).join('');
 
     const splits = (p.splits || []).map((split) => {
-      const vals = c.splits[split.id] || split.parts.map(() => 0);
+      const vals = splitValues(split);
       const left = split.total - vals.reduce((a, b) => a + b, 0);
+      const step = (i, dir) => splitStep(split, i, vals[i], dir);
       return `
         <div class="detail-section"><h3>${esc(split.label)}${hint(KIND_TERM[split.kind])} <span class="split-left">· лишилось ${left}</span></h3><div class="split">
           ${split.parts.map((name, i) => `
             <div class="split-row">
               <span>${nameWithHint(name)}</span>
               <span class="stepper-ctl">
-                <button type="button" data-split="${split.id}" data-idx="${i}" data-delta="-1" ${vals[i] <= 0 ? 'disabled' : ''} aria-label="Менше">−</button>
+                <button type="button" data-split="${split.id}" data-idx="${i}" data-delta="-1" ${step(i, -1) == null ? 'disabled' : ''} aria-label="Менше">−</button>
                 <span class="dots" style="min-width:3.5em;text-align:center">${dots(vals[i]) || '—'}</span>
-                <button type="button" data-split="${split.id}" data-idx="${i}" data-delta="1" ${left <= 0 ? 'disabled' : ''} aria-label="Більше">+</button>
+                <button type="button" data-split="${split.id}" data-idx="${i}" data-delta="1" ${step(i, 1) == null || step(i, 1) - vals[i] > left ? 'disabled' : ''} aria-label="Більше">+</button>
               </span>
             </div>`).join('')}
         </div></div>`;
@@ -1192,7 +1309,7 @@
       ${splits}
       ${fixed ? `<div class="detail-section">${sectionTitle('Ви отримуєте', 'advantages')}<ul class="gain-list">${fixed}</ul></div>` : ''}
       ${predatorNotes(p, clan).map((n) => `<div class="callout">${linkify(n)}</div>`).join('')}
-      <div class="page-ref">Базова книга (PDF), с. ${p.page}</div>`;
+      <div class="page-ref">Базова книга, с. ${p.page}</div>`;
   }
 
   // Приклади для спеціалізацій, які гравець вписує сам
@@ -1202,6 +1319,13 @@
     'конкретна сфера розваг': 'стендап, стрімінг',
     'конкретний вид': 'собаки, щури',
   };
+
+  // Наступне дозволене значення частини розподілу (dir = ±1) або null
+  function splitStep(split, i, cur, dir) {
+    const allowed = (split.steps && split.steps[i]) || Array.from({ length: split.total + 1 }, (_, n) => n);
+    const next = dir > 0 ? allowed.find((v) => v > cur) : allowed.slice().reverse().find((v) => v < cur);
+    return next == null ? null : next;
+  }
 
   function setPred(patch, opts) {
     update({ pred: Object.assign({}, state.pred, patch) }, opts);
@@ -1223,8 +1347,11 @@
     root.querySelectorAll('button[data-split]').forEach((el) => el.addEventListener('click', () => {
       const pred = predById(state.predator);
       const split = pred.splits.find((s) => s.id === el.dataset.split);
-      const vals = (state.pred.splits[split.id] || split.parts.map(() => 0)).slice();
-      vals[Number(el.dataset.idx)] += Number(el.dataset.delta);
+      const vals = splitValues(split).slice();
+      const i = Number(el.dataset.idx);
+      const next = splitStep(split, i, vals[i], Number(el.dataset.delta));
+      if (next == null) return;
+      vals[i] = next;
       setPred({ splits: Object.assign({}, state.pred.splits, { [split.id]: vals }) });
     }));
     const detail = document.getElementById('specDetail');
@@ -1241,16 +1368,15 @@
     { key: 'concept', label: 'Концепт', placeholder: 'Хто він кількома словами', required: true, term: 'concept' },
     { key: 'ambition', label: 'Амбіція', placeholder: 'Довгострокова мета: «Стати Принцом міста»', term: 'ambition' },
     { key: 'desire', label: 'Бажання', placeholder: 'Мета на сесію: «Дізнатися, кому служить мій сір»', term: 'desire' },
-    { key: 'sire', label: 'Сір', placeholder: 'Хто вас Залучив', term: 'sire' },
-    { key: 'chronicle', label: 'Хроніка', placeholder: 'Назва хроніки чи місто', term: 'chronicle' },
-    { key: 'notes', label: 'Історія та нотатки', placeholder: 'Ким ви були за життя? Де і як вас Залучили? Чим займаєтеся тепер?', textarea: true },
+    { key: 'chronicle', label: 'Хроніка', placeholder: 'Назва хроніки чи місто — підкаже Оповідач', term: 'chronicle' },
   ];
 
   function renderConceptStep() {
     const c = state.concept;
     const clan = clanById(state.clan);
     const pred = predById(state.predator);
-    const fields = CONCEPT_FIELDS.map((f) => {
+    // Хроніку, задану посиланням Оповідача, гравцеві не показуємо
+    const fields = CONCEPT_FIELDS.filter((f) => !(f.key === 'chronicle' && PRESET.chronicle)).map((f) => {
       const id = `f-${f.key}`;
       const label = `<label class="field-label" for="${id}">${esc(f.label)}${f.required ? ' <span class="req">*</span>' : ''}${f.term ? hint(f.term) : ''}</label>`;
       const control = f.textarea
@@ -1265,7 +1391,7 @@
     $view.innerHTML = `
       <div class="step-head">
         <h1>Концепт</h1>
-        <p>Хто ваш вампір — ${esc(clan.name)}, ${esc(pred.name.toLowerCase())}? Ім’я та концепт обов’язкові, решту можна дописати пізніше.</p>
+        <p>Хто ваш вампір — ${esc(clan.name)}${pred ? `, ${esc(pred.name.toLowerCase())}` : ''}? Ім’я та концепт обов’язкові, решту можна дописати пізніше. Минуле, сіра й Залучення опишете на кроці «Зв’язки».</p>
       </div>
       <div class="layout">
         <div class="form-card">${fields}</div>
@@ -1282,7 +1408,7 @@
             <p>${termLink('ambition', 'Амбіція')} — довга мета на всю хроніку. ${termLink('desire', 'Бажання')} — коротка мета на сесію, і воно має стосуватися когось конкретного: не «хочу мазераті», а «хочу мазераті Цитереї».</p>
           </div>
           <div class="callout">Не намагайтеся створити «найкращого можливого» персонажа — це гра про виживання, жах і трагедію.</div>
-          <div class="page-ref">Базова книга (PDF), с. 136, 174–177</div>
+          <div class="page-ref">Базова книга, с. 136, 149, 172–175</div>
         </aside>
       </div>`;
 
@@ -1294,7 +1420,7 @@
     }));
   }
 
-  // ---------- Розподіл значень (атрибути й навички) ----------
+  // ---------- Розподіл значень (характеристики й навички) ----------
 
   // Кнопки 1…max; значення з вичерпаною квотою недоступні
   function pipButtons(kind, trait, val, counts, quota, levelText) {
@@ -1326,7 +1452,7 @@
     }));
   }
 
-  // ---------- Крок 5: атрибути ----------
+  // ---------- Крок 5: характеристики ----------
 
   function renderAttributesStep() {
     const counts = attributeCounts();
@@ -1352,7 +1478,7 @@
 
     $view.innerHTML = `
       <div class="step-head">
-        <h1>Атрибути</h1>
+        <h1>Характеристики</h1>
         <p>Розподіліть значення: одна характеристика — 4, три — 3, чотири — 2, одна — 1. Натисніть на число — під характеристикою з’явиться, що воно означає. Повторне натискання скасовує вибір.</p>
       </div>
       <div class="layout">
@@ -1367,7 +1493,7 @@
           </div>
           <div class="callout">Значення 2 — середнє для людини, 3 — помітно вище за середнє, 4 — видатне.</div>
           <div class="sheet-actions"><button type="button" class="btn" id="btnAttrReset" ${Object.keys(state.attrs).length ? '' : 'disabled'}>Скинути розподіл</button></div>
-          <div class="page-ref">Базова книга (PDF), с. 136, 157–160</div>
+          <div class="page-ref">Базова книга, с. 136, 144, 155–157</div>
         </aside>
       </div>`;
 
@@ -1432,10 +1558,10 @@
         <div class="spec-item">
           <span class="spec-src">Від типу хижака</span>
           <span><b>${esc(skillById(ps.skill).name)}</b> (${esc(ps.text)})</span>
-          ${skillValue(ps.skill) ? '' : `<span class="muted">У навичці ${esc(skillById(ps.skill).name)} немає крапок — натомість ви отримаєте 1 крапку в ній, без спеціалізації (с. 151).</span>`}
+          ${skillValue(ps.skill) ? '' : `<span class="muted">У навичці ${esc(skillById(ps.skill).name)} немає крапок — натомість ви отримаєте 1 крапку в ній, без спеціалізації (с. 149).</span>`}
         </div>` : '';
 
-      const autoSkills = VTM.freeSpecialtySkills.filter((id) => skillValue(id));
+      const autoSkills = VTM.freeSpecialtySkills.filter((id) => skillBase(id));
       const autoItems = autoSkills.length
         ? autoSkills.map((id) => `
           <label class="spec-item">
@@ -1444,7 +1570,7 @@
           </label>`).join('')
         : '<p class="muted">Знання, Ремесло, Виступ і Наука дають безплатну спеціалізацію, щойно в них є крапка.</p>';
 
-      const withDots = VTM.skills.filter((s) => skillValue(s.id)).sort((a, b) => a.name.localeCompare(b.name, 'uk'));
+      const withDots = VTM.skills.filter((s) => skillBase(s.id)).sort((a, b) => a.name.localeCompare(b.name, 'uk'));
       const freeSkill = state.specs.freeSkill;
       const freeItem = `
         <div class="spec-item">
@@ -1452,7 +1578,7 @@
           <select class="text-input" data-free-skill>
             <option value="">— навичка —</option>
             ${withDots.map((s) => `<option value="${s.id}" ${s.id === freeSkill ? 'selected' : ''}>${esc(s.name)}</option>`).join('')}
-            ${freeSkill && !skillValue(freeSkill) ? `<option value="${freeSkill}" selected>${esc(skillById(freeSkill).name)} (немає крапок)</option>` : ''}
+            ${freeSkill && !skillBase(freeSkill) ? `<option value="${freeSkill}" selected>${esc(skillById(freeSkill).name)} (немає крапок)</option>` : ''}
           </select>
           ${freeSkill ? `<input class="text-input" type="text" list="dl-${freeSkill}" data-free-text maxlength="60" placeholder="наприклад, ${esc(skillById(freeSkill).specialties[0])}" value="${esc(state.specs.freeText)}">` : ''}
         </div>`;
@@ -1464,7 +1590,7 @@
         <div class="detail-section">${sectionTitle('Спеціалізації', 'specialty')}<div class="spec-items">${predItem}${autoItems}${freeItem}</div></div>
         <div class="callout">Спеціалізацій у навичці не більше, ніж крапок (крім Ремесла). Підказки з’являються під час введення.</div>
         <div class="sheet-actions"><button type="button" class="btn" id="btnSkillReset" ${Object.keys(state.skills).length ? '' : 'disabled'}>Скинути навички</button></div>
-        <div class="page-ref">Базова книга (PDF), с. 136, 160–173</div>
+        <div class="page-ref">Базова книга, с. 136, 147, 159–171</div>
         ${datalists}`;
     }
 
@@ -1514,7 +1640,7 @@
       $view.innerHTML = `
         <div class="step-head">
           <h1>Дисципліни</h1>
-          <p>${linkify('Рідкокровний персонаж не має власних дисциплін. Можливості Алхімії рідкокровців узгодьте з Оповідачем (базова книга, с. 246).')}</p>
+          <p>${linkify('Рідкокровний персонаж не має власних дисциплін. Алхімію рідкокровців дає чеснота «Рідкокровець-алхімік» на кроці «Переваги»: 1 крапка й один рецепт. Далі крапки й рецепти можна докупити за досвід (с. 142, 184, 244–249).')}</p>
         </div>
         <div class="callout">${linkify(clan.note)}</div>`;
       return;
@@ -1607,7 +1733,7 @@
           ${overview ? `<ul class="gain-list">${overview}</ul>` : '<p class="muted">Поки порожньо</p>'}
           <div class="callout">Сили 2-го рівня доступні лише з другою крапкою. ${termLink('amalgam', 'Змішані сили')} вимагають крапок в іншій дисципліні.</div>
           ${disciplineDots('bloodSorcery') ? `<div class="callout">${linkify('З Чарами Крові на старті обирається 1 ритуал 1-го рівня.')}</div>` : ''}
-          <div class="page-ref">Базова книга (PDF), с. 136, 246–289</div>
+          <div class="page-ref">Базова книга, с. 136, 149, 244–287</div>
         </aside>
       </div>`;
 
@@ -1659,6 +1785,16 @@
       </div>`;
   }
 
+  // Вибір стартового рецепта Алхімії рідкокровців (1-й рівень) для чесноти «Рідкокровець-алхімік»
+  function recipePicker() {
+    const chosen = chosenPowers('thinBloodAlchemy');
+    return `<div class="recipe-pick"><div class="muted">Рецепт (с. 247–249):</div>${VTM.powers.filter((p) => p.discipline === 'thinBloodAlchemy' && p.level === 1).map((p) => `
+      <label class="power power-sm${chosen.includes(p.id) ? ' is-checked' : ''}">
+        <input type="radio" name="recipe" data-recipe="${p.id}" ${chosen.includes(p.id) ? 'checked' : ''}>
+        <span class="power-body"><span class="power-name">${esc(p.name)}</span><span class="power-short">${esc(p.short)}</span></span>
+      </label>`).join('')}</div>`;
+  }
+
   function renderAdvantagesStep() {
     const clan = clanById(state.clan);
     const thin = isThinBlood(clan);
@@ -1685,7 +1821,7 @@
             const current = !a.multi && mine.length ? mine[0].dots : 0;
             const over = spent[pool] - current + n > budget[pool];
             const active = !a.multi && current === n;
-            const disabled = !active && (blocker || over);
+            const disabled = !active && (blocker || over || smallHavenBlocker(a, n));
             return `<button type="button" class="adv-btn${active ? ' is-on' : ''}" data-adv="${a.id}" data-dots="${n}" ${disabled ? 'disabled' : ''} title="${over && !active ? 'Не вистачає крапок' : ''}">${dots(n)}</button>`;
           }).join('');
         }
@@ -1713,6 +1849,7 @@
             <span class="mine-right"><span class="dots">${dots(x.dots)}</span><button type="button" class="mine-remove" data-remove="${x.uid}" aria-label="Прибрати ${esc(a.name)}">✕</button></span>
           </div>
           ${a.note ? `<input class="text-input mine-note" type="text" data-note="${x.uid}" maxlength="80" placeholder="${esc(a.note)}" value="${esc(x.note || '')}">` : ''}
+          ${a.id === 'thinBloodAlchemist' ? recipePicker() : ''}
         </li>`;
     }).join('');
 
@@ -1736,11 +1873,14 @@
           ${thin ? `<div class="muted" style="margin-top:8px">Рідкокровців: чеснот ${spent.tbMerits}, вад ${spent.tbFlaws} (1–3, порівну)</div>` : ''}
           <div class="detail-section">${sectionTitle('Ваш вибір')}${mineRows ? `<ul class="mine-list">${mineRows}</ul>` : '<p class="muted">Поки нічого не обрано</p>'}</div>
           ${autoRows ? `<div class="detail-section">${sectionTitle('Отримано автоматично')}<ul class="gain-list">${autoRows}</ul></div>` : ''}
-          <div class="page-ref">Базова книга (PDF), с. 136, 181–196</div>
+          <div class="page-ref">Базова книга, с. 136, 150–151, 179–194</div>
         </aside>
       </div>`;
 
     $view.querySelectorAll('[data-tab]').forEach((el) => el.addEventListener('click', () => update({ advTab: el.dataset.tab })));
+    $view.querySelectorAll('[data-recipe]').forEach((el) => el.addEventListener('change', () => {
+      update({ powers: Object.assign({}, state.powers, { thinBloodAlchemy: [el.dataset.recipe] }) });
+    }));
 
     const search = $view.querySelector('.adv-search');
     const applySearch = () => {
@@ -1823,6 +1963,21 @@
         <div>
           ${rows}
           ${state.views.length < max ? '<button type="button" class="btn btn-add" id="btnAddView">+ Додати переконання</button>' : ''}
+          ${isThinBlood(clanById(state.clan)) ? `
+          <section class="view-card">
+            <header class="view-head"><h2>Додаткова опора <small class="muted">необов’язково, для рідкокровців</small></h2></header>
+            <p class="muted">${linkify('Книга радить рідкокровцям взяти контакти, вплив чи додаткову опору (с. 149).')}</p>
+            <div class="view-touch">
+              <div class="field">
+                <label class="field-label" for="xt-name">Опора${hint('touchstone')}</label>
+                <input class="text-input" id="xt-name" type="text" maxlength="80" data-xtouch="touchstone" placeholder="Ім’я живої людини" value="${esc(state.extraTouch.touchstone)}">
+              </div>
+              <div class="field">
+                <label class="field-label" for="xt-who">Хто вона для вас</label>
+                <input class="text-input" id="xt-who" type="text" list="dl-touchstones" maxlength="140" data-xtouch="touchstoneWho" placeholder="Сусідка, що пам’ятає мене живим" value="${esc(state.extraTouch.touchstoneWho)}">
+              </div>
+            </div>
+          </section>` : ''}
         </div>
         <aside class="aside" id="detail">
           <div class="detail-section" style="margin-top:0">${sectionTitle('Людяність', 'humanity')}<p class="big-num">${humanity}</p></div>
@@ -1830,7 +1985,7 @@
             <div class="chips chips-btn">${VTM.convictionExamples.map((e) => `<button type="button" class="chip chip-btn" data-cexample="${esc(e)}">${esc(e)}</button>`).join('')}</div>
           </div>
           <div class="callout">${linkify('Якщо опора гине, ви втрачаєте відповідне переконання. Порушення переконання може дати Плями.')}</div>
-          <div class="page-ref">Базова книга (PDF), с. 174–175</div>
+          <div class="page-ref">Базова книга, с. 172–173</div>
         </aside>
       </div>
       <datalist id="dl-convictions">${VTM.convictionExamples.map((e) => `<option value="${esc(e)}">`).join('')}</datalist>
@@ -1838,6 +1993,9 @@
 
     const setView = (uid, patch, opts) => update({ views: state.views.map((v) => (v.uid === uid ? Object.assign({}, v, patch) : v)) }, opts);
 
+    $view.querySelectorAll('[data-xtouch]').forEach((el) => el.addEventListener('input', () => {
+      update({ extraTouch: Object.assign({}, state.extraTouch, { [el.dataset.xtouch]: el.value }) }, { render: false });
+    }));
     $view.querySelectorAll('[data-vfield]').forEach((el) => el.addEventListener('input', () => {
       setView(el.dataset.vuid, { [el.dataset.vfield]: el.value }, { render: false });
     }));
@@ -1946,26 +2104,36 @@
         <input class="text-input" type="text" ${s.skill ? `list="dl-${s.skill}"` : ''} data-xspec-text="${s.uid}" maxlength="60" placeholder="спеціалізація" value="${esc(s.text)}">
         <button type="button" class="mine-remove" data-xspec-remove="${s.uid}" aria-label="Прибрати спеціалізацію">✕</button>
       </div>`).join('');
+    // Перша крапка, куплена за досвід, у Виступі, Знаннях, Науці чи Ремеслі дає безплатну спеціалізацію (с. 145)
+    const autoXpRows = VTM.freeSpecialtySkills.filter((id) => !skillBase(id) && finalSkill(id)).map((id) => `
+      <div class="xp-spec">
+        <span class="xp-name">${esc(skillById(id).name)} <small class="muted">безплатно</small></span>
+        <input class="text-input" type="text" list="dl-${id}" data-xauto="${id}" maxlength="60" placeholder="наприклад, ${esc(skillById(id).specialties[0])}" value="${esc(state.specs.auto[id] || '')}">
+      </div>`).join('');
     const datalists = VTM.skills.map((s) => `<datalist id="dl-${s.id}">${s.specialties.map((v) => `<option value="${esc(v)}">`).join('')}</datalist>`).join('');
 
-    // Переваги за досвід: лише чесноти й надбання, по 3 XP за крапку
-    const advOptions = VTM.advantages.filter((a) => isMeritKind(a.kind) && !advBlocker(a, null, true));
+    // Переваги за досвід: лише чесноти й надбання, по 3 XP за крапку.
+    // Наявну (не multi) перевагу не дублюємо, а підвищуємо до наступного рівня.
+    const xpAdvLevel = (a) => (a.multi ? 0 : ownedDots(a.id, null, true));
+    const advOptions = VTM.advantages.filter((a) => isMeritKind(a.kind) && !advBlocker(a, null, true)
+      && a.dots.some((n) => n > xpAdvLevel(a)));
     const advCats = [...new Set(advOptions.map((a) => a.cat))];
     const advSelect = `
       <select class="text-input" id="xpAdvSelect">
         <option value="">— перевага —</option>
-        ${advCats.map((cat) => `<optgroup label="${esc(cat)}">${advOptions.filter((a) => a.cat === cat).map((a) => `<option value="${a.id}">${esc(a.name)} (${a.dots.map(dots).join(' / ')})</option>`).join('')}</optgroup>`).join('')}
+        ${advCats.map((cat) => `<optgroup label="${esc(cat)}">${advOptions.filter((a) => a.cat === cat).map((a) => `<option value="${a.id}">${esc(a.name)} (${xpAdvLevel(a) ? `є ${dots(xpAdvLevel(a))}, підвищити` : a.dots.map(dots).join(' / ')})</option>`).join('')}</optgroup>`).join('')}
       </select>`;
     const advRows = x.advs.map((e) => {
       const a = advById(e.id);
       const blocker = advBlocker(a, e.uid, true);
+      const raiseNote = e.raise ? ` <small class="muted">+${e.dots} до наявної</small>` : '';
       return `
         <li class="mine-row">
           <div class="mine-head">
-            <span><span class="tag tag-${a.kind}">${ADV_KIND[a.kind]}</span>${esc(a.name)}</span>
+            <span><span class="tag tag-${a.kind}">${ADV_KIND[a.kind]}</span>${esc(a.name)}${raiseNote}</span>
             <span class="mine-right"><span class="dots">${dots(e.dots)}</span><small class="muted">${e.dots * 3} XP</small><button type="button" class="mine-remove" data-xadv-remove="${e.uid}" aria-label="Прибрати ${esc(a.name)}">✕</button></span>
           </div>
-          ${a.note ? `<input class="text-input mine-note" type="text" data-xadv-note="${e.uid}" maxlength="80" placeholder="${esc(a.note)}" value="${esc(e.note || '')}">` : ''}
+          ${a.note && !e.raise ? `<input class="text-input mine-note" type="text" data-xadv-note="${e.uid}" maxlength="80" placeholder="${esc(a.note)}" value="${esc(e.note || '')}">` : ''}
           ${blocker ? `<span class="power-block">${esc(blocker)}</span>` : ''}
         </li>`;
     }).join('');
@@ -1985,6 +2153,23 @@
         }).join('')}</div>
       </section>` : '';
 
+    // Додаткові рецепти Алхімії понад безплатні (по одному за крапку): рівень × 3 (с. 151, 245)
+    const alchDots = totalDisciplineDots('thinBloodAlchemy');
+    const xRecipes = x.recipes || [];
+    const recipeSection = alchDots ? `
+      <section class="xp-section">
+        <h2>Додаткові рецепти <small class="muted">рівень × 3</small></h2>
+        <div class="power-list">${VTM.powers.filter((p) => p.discipline === 'thinBloodAlchemy' && p.level <= alchDots && !allPowers('thinBloodAlchemy').includes(p.id)).map((p) => {
+          const checked = xRecipes.includes(p.id);
+          const disabled = !checked && p.level * 3 > left;
+          return `
+            <label class="power power-sm${checked ? ' is-checked' : ''}${disabled ? ' is-disabled' : ''}">
+              <input type="checkbox" data-xrecipe="${p.id}" ${checked ? 'checked' : ''} ${disabled ? 'disabled' : ''}>
+              <span class="power-body"><span class="power-name">${p.level} · ${esc(p.name)} <small class="muted">${p.level * 3} XP</small></span><span class="power-short">${esc(p.short)}</span></span>
+            </label>`;
+        }).join('')}</div>
+      </section>` : '';
+
     const pct = Math.min(100, (spent / available) * 100);
     $view.innerHTML = `
       <div class="step-head">
@@ -1997,8 +2182,10 @@
           <section class="xp-section"><h2>Навички <small class="muted">новий рівень × 3</small></h2><div class="xp-cols">${skillRows}</div></section>
           ${discOptions.length ? `<section class="xp-section"><h2>Дисципліни <small class="muted">кланова × 5 · каїтифська × 6 · позакланова × 7</small></h2>${discRows}</section>` : ''}
           ${ritualSection}
+          ${recipeSection}
           <section class="xp-section">
             <h2>Спеціалізації <small class="muted">3 XP кожна</small></h2>
+            ${autoXpRows}
             ${specRows}
             <button type="button" class="btn btn-add" id="btnXpSpec" ${left >= 3 ? '' : 'disabled'}>+ Додати спеціалізацію (3 XP)</button>
           </section>
@@ -2023,11 +2210,12 @@
               <tr><th>Каїтифська дисципліна</th><td>новий рівень × 6</td></tr>
               <tr><th>Позакланова дисципліна</th><td>новий рівень × 7</td></tr>
               <tr><th>Ритуал</th><td>рівень × 3</td></tr>
+              <tr><th>Рецепт Алхімії рідкокровців</th><td>рівень × 3</td></tr>
               <tr><th>Перевага</th><td>3 за крапку</td></tr>
               <tr><th>Сила Крові</th><td>новий рівень × 10</td></tr>
             </table>
           </div>
-          <div class="page-ref">Базова книга (PDF), с. 153</div>
+          <div class="page-ref">Базова книга, с. 151</div>
         </aside>
       </div>`;
 
@@ -2054,6 +2242,10 @@
       list = list.filter((id) => !powerById(id).requires || allPowers(d).concat(list).includes(powerById(id).requires));
       setXp({ powers: Object.assign({}, state.xp.powers, { [d]: list }) });
     }));
+    $view.querySelectorAll('[data-xrecipe]').forEach((el) => el.addEventListener('change', () => {
+      const rest = (state.xp.recipes || []).filter((id) => id !== el.dataset.xrecipe);
+      setXp({ recipes: el.checked ? rest.concat(el.dataset.xrecipe) : rest });
+    }));
     $view.querySelectorAll('[data-xritual]').forEach((el) => el.addEventListener('change', () => {
       const rest = state.xp.rituals.filter((id) => id !== el.dataset.xritual);
       setXp({ rituals: el.checked ? rest.concat(el.dataset.xritual) : rest });
@@ -2066,6 +2258,9 @@
     $view.querySelectorAll('[data-xspec-text]').forEach((el) => el.addEventListener('input', () => {
       setXp({ specs: state.xp.specs.map((s) => (s.uid === el.dataset.xspecText ? Object.assign({}, s, { text: el.value }) : s)) }, { render: false });
     }));
+    $view.querySelectorAll('[data-xauto]').forEach((el) => el.addEventListener('input', () => {
+      update({ specs: Object.assign({}, state.specs, { auto: Object.assign({}, state.specs.auto, { [el.dataset.xauto]: el.value }) }) }, { render: false });
+    }));
     $view.querySelectorAll('[data-xspec-remove]').forEach((el) => el.addEventListener('click', () => {
       setXp({ specs: state.xp.specs.filter((s) => s.uid !== el.dataset.xspecRemove) });
     }));
@@ -2075,14 +2270,20 @@
     const advBtn = document.getElementById('btnXpAdv');
     advSel.addEventListener('change', () => {
       const a = advById(advSel.value);
-      const affordable = a ? a.dots.filter((n) => n * 3 <= left) : [];
-      advDots.innerHTML = affordable.length ? affordable.map((n) => `<option value="${n}">${dots(n)} — ${n * 3} XP</option>`).join('') : '<option>не вистачає досвіду</option>';
+      const have = a ? xpAdvLevel(a) : 0;
+      // Значення опції — новий рівень; платимо лише за приріст
+      const affordable = a ? a.dots.filter((n) => n > have && (n - have) * 3 <= left) : [];
+      advDots.innerHTML = affordable.length ? affordable.map((n) => `<option value="${n}">${dots(n)} — ${(n - have) * 3} XP</option>`).join('') : '<option>не вистачає досвіду</option>';
       advDots.disabled = !affordable.length;
       advBtn.disabled = !affordable.length;
     });
     advBtn.addEventListener('click', () => {
       if (!advSel.value) return;
-      setXp({ advs: state.xp.advs.concat({ uid: newUid(), id: advSel.value, dots: Number(advDots.value), note: '' }) });
+      const a = advById(advSel.value);
+      const have = xpAdvLevel(a);
+      const entry = { uid: newUid(), id: a.id, dots: Number(advDots.value) - have, note: '' };
+      if (have) entry.raise = true;
+      setXp({ advs: state.xp.advs.concat(entry) });
     });
     $view.querySelectorAll('[data-xadv-remove]').forEach((el) => el.addEventListener('click', () => {
       setXp({ advs: state.xp.advs.filter((e) => e.uid !== el.dataset.xadvRemove) });
@@ -2098,7 +2299,7 @@
     const row = (label, value, term) => (value ? `<div class="detail-section">${sectionTitle(label, term)}<p>${esc(value)}</p></div>` : '');
     const join = (...xs) => xs.map((x) => (x || '').trim()).filter(Boolean).join(' · ');
     const sire = st.sire.name.trim() ? join(st.sire.name, st.sire.clan, st.sire.year && `Залучений ${st.sire.year}`, st.sire.position) + (st.sire.embrace.trim() ? ` — ${st.sire.embrace.trim()}` : '') : '';
-    const npcs = st.sectNpcs.filter((n) => n.name.trim()).map((n) => `${join(n.name, n.clan, n.year, n.position)}${n.relation.trim() ? ` — ${n.relation.trim()}` : ''}`);
+    const npcs = st.sectNpcs.filter((n) => n.name.trim() || n.relation.trim()).map((n) => `${join(n.name.trim() || 'ім’я дасть Оповідач', n.clan, n.year, n.position)}${n.relation.trim() ? ` — ${n.relation.trim()}` : ''}`);
     const coterie = st.coterie.filter((n) => n.name.trim()).map((n) => `${n.name.trim()}${n.relation.trim() ? ` — ${n.relation.trim()}` : ''}`);
     const people = peopleList().filter((p) => p.name).map((p) => `${p.name} — ${p.label}`);
     const malk = st.malkDisorder.trim() ? `${st.malkDisorder.trim()}${st.malkCategory ? ` (штраф: ${MALK_CATEGORIES.find((m) => m.id === st.malkCategory).name.toLowerCase()} кидки)` : ''}` : '';
@@ -2127,14 +2328,15 @@
 
   const trunc = (str, n) => (str.length > n ? str.slice(0, n - 1) + '…' : str);
 
-  // Кольори як у книзі: кревні — червоні, смертні — сині, персонажі гравців — нейтральні (с. 145)
+  // Кольори як у книзі: кревні — червоні, смертні — сині, персонажі гравців — нейтральні (с. 143)
   function mapNodes() {
     const st = state.story;
     const nodes = [];
     if (st.sire.name.trim()) nodes.push({ type: 'kin', name: st.sire.name.trim(), label: st.sire.embrace.trim() ? `сір · ${st.sire.embrace.trim()}` : 'сір' });
-    st.sectNpcs.forEach((n) => { if (n.name.trim()) nodes.push({ type: 'kin', name: n.name.trim(), label: n.relation.trim() || 'секта' }); });
+    st.sectNpcs.forEach((n) => { if (n.name.trim() || n.relation.trim()) nodes.push({ type: 'kin', name: n.name.trim() || '?', label: n.relation.trim() || 'секта' }); });
     st.coterie.forEach((n) => { if (n.name.trim()) nodes.push({ type: 'pc', name: n.name.trim(), label: n.relation.trim() || 'котерія' }); });
     state.views.forEach((v) => { if (v.touchstone.trim()) nodes.push({ type: 'mortal', name: v.touchstone.trim(), label: 'опора' }); });
+    if (isThinBlood(clanById(state.clan)) && state.extraTouch.touchstone.trim()) nodes.push({ type: 'mortal', name: state.extraTouch.touchstone.trim(), label: 'опора' });
     peopleList().forEach((p) => { if (p.name) nodes.push({ type: p.kin ? 'kin' : 'mortal', name: p.name, label: p.label }); });
     return nodes;
   }
@@ -2177,8 +2379,6 @@
   const EMBRACE_EXAMPLES = ['випадкове Залучення', 'готував до цієї сили', 'моя помилка', 'болісне Залучення', 'ненавидить'];
   const KIN_POSITIVE = ['мій пан', 'поважаю її щирість', 'захоплюється мною', 'теж проти Принца'];
   const KIN_NEGATIVE = ['винен мені гроші', 'зрадник', 'боягуз', 'моторошно захоплюється мною'];
-  const COTERIE_POSITIVE = ['старий друг', 'довіряю', 'у великому боргу'];
-  const COTERIE_NEGATIVE = ['не довіряю', 'прагну перевершити', 'змагаємося за прихильність'];
   const NIGHT_JOBS = ['охоронець', 'бармен', 'таксист', 'медсестра нічної зміни', 'програміст, що працює ночами', 'працівник цілодобового магазину', 'тусовщик без роботи'];
   const MALK_CATEGORIES = [{ id: 'physical', name: 'Фізичні' }, { id: 'social', name: 'Соціальні' }, { id: 'mental', name: 'Ментальні' }];
 
@@ -2195,10 +2395,18 @@
     return `<div class="field${o.wide ? ' field-wide' : ''}${needs}"><label class="field-label" for="${id}">${esc(label)}${required}${o.term ? hint(o.term) : ''}</label>${control}${chips}</div>`;
   }
 
+  // Необов'язкові подробиці ховаємо під розгортанням; заповнені — розгорнуті одразу
+  function moreFields(title, values, inner) {
+    const open = values.some((v) => String(v || '').trim());
+    return `<details class="more-fields"${open ? ' open' : ''}><summary>${esc(title)} <small class="muted">необов’язково</small></summary><div class="form-grid">${inner}</div></details>`;
+  }
+
   function renderStoryStep() {
     const st = state.story;
     const clan = clanById(state.clan);
     const childe = state.age === 'childe';
+    // Ім'я Маски питаємо лише в тих, хто має надбання «Маска»
+    const hasMask = ownedDots('mask', null, true) > 0;
 
     const sectRadios = SECTS.map((x) => `
       <label class="option${st.sect === x.id ? ' is-checked' : ''}">
@@ -2210,22 +2418,16 @@
       <div class="npc-card">
         <div class="npc-title">${i === 0 ? 'Позитивний зв’язок' : 'Негативний зв’язок'}</div>
         <div class="form-grid">
-          ${storyField(`sectNpcs.${i}.name`, 'Ім’я', { required: !childe, placeholder: 'Ім’я кревного' })}
-          ${storyField(`sectNpcs.${i}.clan`, 'Клан', { list: 'dl-clans', placeholder: 'Тореадор' })}
-          ${storyField(`sectNpcs.${i}.year`, 'Рік Залучення', { max: 20, placeholder: '1987' })}
-          ${storyField(`sectNpcs.${i}.position`, 'Позиція в секті', { placeholder: 'Шериф, гарпія…' })}
           ${storyField(`sectNpcs.${i}.relation`, 'Ставлення', { required: !childe, wide: true, chips: i === 0 ? KIN_POSITIVE : KIN_NEGATIVE })}
+          ${storyField(`sectNpcs.${i}.name`, 'Ім’я', { wide: true, placeholder: 'Можна лишити порожнім — ім’я дасть Оповідач' })}
         </div>
+        ${moreFields('Клан, рік, позиція', [n.clan, n.year, n.position], `
+          ${storyField(`sectNpcs.${i}.clan`, 'Клан', { list: 'dl-clans', placeholder: 'напр. Тореадор' })}
+          ${storyField(`sectNpcs.${i}.year`, 'Рік Залучення', { max: 20, placeholder: 'напр. 1987' })}
+          ${storyField(`sectNpcs.${i}.position`, 'Позиція в секті', { wide: true, placeholder: 'напр. шериф, гарпія' })}`)}
       </div>`).join('');
 
-    const coterieCards = st.coterie.map((n, i) => `
-      <div class="npc-card">
-        <div class="npc-title">${i === 0 ? 'Позитивний зв’язок' : 'Негативний зв’язок'}</div>
-        <div class="form-grid">
-          ${storyField(`coterie.${i}.name`, 'Персонаж гравця', { placeholder: 'Ім’я персонажа' })}
-          ${storyField(`coterie.${i}.relation`, 'Ставлення', { chips: i === 0 ? COTERIE_POSITIVE : COTERIE_NEGATIVE })}
-        </div>
-      </div>`).join('');
+    // Котерію на сайті не заповнюють: зв'язки з іншими персонажами визначають разом за столом (рішення Оповідача 2026-12-11)
 
     const people = peopleList();
     const peopleRows = people.map((p) => `
@@ -2261,25 +2463,24 @@
             ${st.sect === 'other' ? storyField('sectOther', 'Яка саме?', { required: true, placeholder: 'Ашірра, Шабаш…' }) : ''}
           </section>
 
-          <section class="view-card"><h2>Сір</h2>
+          <section class="view-card"><h2>Минуле й Залучення</h2>
             <div class="form-grid">
-              ${storyField('sire.name', 'Ім’я сіра', { required: true, term: 'sire', placeholder: 'Хто вас Залучив' })}
-              ${storyField('sire.clan', 'Клан', { list: 'dl-clans', placeholder: clan ? clan.name : '' })}
-              ${storyField('sire.year', 'Рік Залучення сіра', { max: 20, placeholder: '1920' })}
-              ${storyField('sire.position', 'Позиція в секті', { placeholder: 'анцила, прімоген, Барон…' })}
+              <div class="field field-wide"><label class="field-label" for="st-life">Ким ви були за життя</label>
+                <textarea class="text-input" id="st-life" data-concept-notes rows="3" maxlength="4000" placeholder="Робота, родина, звички — те, що лишилося від смертного">${esc(state.concept.notes)}</textarea></div>
+              ${storyField('sire.name', 'Ім’я сіра', { required: true, term: 'sire', wide: true, placeholder: 'Хто вас Залучив' })}
               ${storyField('sire.embrace', 'Обставини вашого Залучення', { required: true, wide: true, chips: EMBRACE_EXAMPLES })}
             </div>
+            ${moreFields('Клан, рік і позиція сіра', [st.sire.clan, st.sire.year, st.sire.position], `
+              ${storyField('sire.clan', 'Клан сіра', { list: 'dl-clans', placeholder: clan ? `напр. ${clan.name}` : '' })}
+              ${storyField('sire.year', 'Рік Залучення сіра', { max: 20, placeholder: 'напр. 1920' })}
+              ${storyField('sire.position', 'Позиція в секті', { wide: true, placeholder: 'напр. анцила, прімоген, Барон' })}`)}
           </section>
 
           <section class="view-card"><h2>Вампіри вашої секти</h2>
-            <p class="muted">${childe ? 'Наймолодші дитята можуть ще не мати зв’язків у секті — заповніть, якщо вони вже є.' : 'Двоє місцевих кревних: імена дає Оповідач, або пов’яжіть себе із сіром чи персонажем іншого гравця (с. 146). Це ще не надбання.'}</p>
+            <p class="muted">${childe ? 'Наймолодші дитята можуть ще не мати зв’язків у секті — заповніть, якщо вони вже є.' : 'Двоє місцевих кревних: імена дає Оповідач, або пов’яжіть себе із сіром чи персонажем іншого гравця (с. 144). Це ще не надбання.'}</p>
             ${npcCards}
           </section>
 
-          <section class="view-card"><h2>Котерія</h2>
-            <p class="muted">Зв’язки з двома іншими персонажами гравців — зазвичай їх визначають разом на нульовій сесії.</p>
-            ${coterieCards}
-          </section>
 
           <section class="view-card"><h2>Люди з ваших переваг і вад</h2>
             ${people.length ? `<p class="muted">Книга просить внести на мапу кожного, хто стоїть за вашими контактами, союзниками, отарою чи ворогами.</p><div class="form-grid form-grid-1">${peopleRows}</div>` : '<p class="muted">Серед ваших переваг немає конкретних людей.</p>'}
@@ -2289,10 +2490,11 @@
 
           <section class="view-card"><h2>Маска й ніч</h2>
             <div class="form-grid">
-              ${storyField('maskName', 'Ім’я Маски', { term: 'mask', placeholder: 'Якщо ви офіційно мертві' })}
-              ${storyField('kindredName', 'Кревне ім’я', { placeholder: 'Для Елізіуму, за бажанням' })}
               ${storyField('nightJob', 'Хто ви вночі', { wide: true, list: 'dl-night', placeholder: 'Чому вас ніколи не бачать удень' })}
             </div>
+            ${hasMask ? `<div class="form-grid" style="margin-top:14px">${storyField('maskName', 'Ім’я Маски', { term: 'mask', placeholder: 'Ім’я у фальшивих документах' })}</div>` : ''}
+            ${moreFields('Кревне ім’я', [st.kindredName], `
+              ${storyField('kindredName', 'Кревне ім’я', { wide: true, placeholder: 'Для Елізіуму, за бажанням' })}`)}
           </section>
 
           <section class="view-card"><h2>Погляньте в дзеркало</h2>
@@ -2306,7 +2508,7 @@
           ${sectionTitle('Мапа зв’язків', 'relationshipMap')}
           <div id="mapPreview">${relationshipMap(400, 380)}</div>
           <div class="callout">Мапа зв’язків — спільна схема хроніки. Оповідач доповнюватиме її під час гри.</div>
-          <div class="page-ref">Базова книга (PDF), с. 136, 142–153, 156</div>
+          <div class="page-ref">Базова книга, с. 136, 142–154</div>
         </aside>
       </div>
       <datalist id="dl-clans">${VTM.clans.map((c) => `<option value="${esc(c.name)}">`).join('')}<option value="Невідомо"></datalist>
@@ -2331,6 +2533,8 @@
     $view.querySelectorAll('[data-story-chip]').forEach((el) => el.addEventListener('click', () => {
       update({ story: setStoryPath(el.dataset.storyChip, el.dataset.value) });
     }));
+    const life = $view.querySelector('[data-concept-notes]');
+    if (life) life.addEventListener('input', () => update({ concept: Object.assign({}, state.concept, { notes: life.value }) }, { render: false }));
     $view.querySelectorAll('input[name="sect"]').forEach((el) => el.addEventListener('change', () => update({ story: setStoryPath('sect', el.value) })));
     $view.querySelectorAll('input[name="malkCategory"]').forEach((el) => el.addEventListener('change', () => update({ story: setStoryPath('malkCategory', el.value) })));
     // Люди з переваг: обрані записи зберігають ім'я в уточненні переваги, автоматичні — в story.people
@@ -2354,16 +2558,20 @@
     const age = ageById(state.age);
     const r = predatorResult();
     const bp = characterBloodPotency();
-    const discs = clan.anyDisciplines ? 'будь-які' : clan.disciplines.map(discName).join(', ');
     // Переваги й вади: спершу обрані, потім автоматичні; чесноти й надбання — перед вадами
     const advRow = (kind, name, dotsN, extra) => `<li><span><span class="tag tag-${kind}">${ADV_KIND[kind]}</span>${nameWithHint(name)}${extra ? ` <small class="sheet-spec">${esc(extra)}</small>` : ''}</span><span class="dots">${dots(dotsN)}</span></li>`;
-    const allAdvs = state.advs.concat(state.xp.advs).map((x) => {
+    const allAdvs = state.advs.concat(state.xp.advs.filter((x) => !x.raise)).map((x) => {
       const a = advById(x.id);
-      return { kind: a.kind.replace('tb', '').toLowerCase(), name: a.name, dots: x.dots, extra: x.note && x.note.trim() };
-    }).concat(autoAdvantages().map((x) => ({ kind: x.kind, name: x.name, dots: x.dots, extra: x.source })));
+      return { id: a.id, kind: a.kind.replace('tb', '').toLowerCase(), name: a.name, dots: x.dots, extra: x.note && x.note.trim() };
+    }).concat(autoAdvantages().map((x) => ({ id: x.adv && x.adv.id, kind: x.kind, name: x.name, dots: x.dots, extra: x.source })));
+    // Докуплене за досвід додаємо до рядка наявної переваги
+    state.xp.advs.filter((x) => x.raise).forEach((x) => {
+      const row = allAdvs.find((r) => r.id === x.id);
+      if (row) { row.dots += x.dots; row.extra = [row.extra, `+${x.dots} за досвід`].filter(Boolean).join(' · '); }
+    });
     const items = allAdvs.filter((x) => x.kind !== 'flaw').concat(allAdvs.filter((x) => x.kind === 'flaw'))
       .map((x) => advRow(x.kind, x.name, x.dots, x.extra)).join('');
-    const humanity = baseHumanity() + (age.humanity || 0) + r.humanity;
+    const humanity = baseHumanity() + (age.humanity || 0) + ((r && r.humanity) || 0);
     // Каїтифи й рідкокровці не мають кланового прокляття
     const hasBane = !clan.anyDisciplines && !isThinBlood(clan);
     const ageExtras = [
@@ -2372,25 +2580,27 @@
       age.flaws ? `${age.flaws} крапки вад` : null,
     ].filter(Boolean).join(', ');
     const c = state.concept;
-    const conceptRows = [['Амбіція', c.ambition, 'ambition'], ['Бажання', c.desire, 'desire'], ['Сір', c.sire, 'sire'], ['Хроніка', c.chronicle, 'chronicle']]
+    const conceptRows = [['Амбіція', c.ambition, 'ambition'], ['Бажання', c.desire, 'desire'], ['Хроніка', c.chronicle, 'chronicle']]
       .filter(([, v]) => v.trim())
       .map(([label, v, term]) => `<div class="detail-section">${sectionTitle(label, term)}<p>${esc(v)}</p></div>`).join('');
     const attrCols = Object.keys(VTM.attributeGroups).map((group) => `
       <div>
         <div class="sheet-attr-group">${esc(VTM.attributeGroups[group])}</div>
         ${VTM.attributes.filter((a) => a.group === group).map((a) => `
-          <div class="sheet-attr"><span>${termLink(a.id, esc(a.name))}</span><span class="dots">${dots(finalAttr(a.id))}<span class="dots-empty">${'○'.repeat(5 - finalAttr(a.id))}</span></span></div>`).join('')}
+          <div class="sheet-attr"><span>${termLink(a.id, esc(a.name))}</span><span class="dots">${dots(finalAttr(a.id))}<span class="dots-empty">${'○'.repeat(Math.max(0, 5 - finalAttr(a.id)))}</span></span></div>`).join('')}
       </div>`).join('');
     const discRows = Object.keys(VTM.disciplines).filter((d) => totalDisciplineDots(d) > 0).map((d) => `
       <div class="sheet-disc">
-        <div class="sheet-attr"><span><b>${termLink('disc-' + d, esc(discName(d)))}</b>${clan.disciplines.includes(d) || clan.anyDisciplines ? '' : ' <small class="sheet-spec">позакланова</small>'}</span><span class="dots">${dots(totalDisciplineDots(d))}<span class="dots-empty">${'○'.repeat(5 - totalDisciplineDots(d))}</span></span></div>
+        <div class="sheet-attr"><span><b>${termLink('disc-' + d, esc(discName(d)))}</b>${clan.disciplines.includes(d) || clan.anyDisciplines ? '' : ' <small class="sheet-spec">позакланова</small>'}</span><span class="dots">${dots(totalDisciplineDots(d))}<span class="dots-empty">${'○'.repeat(Math.max(0, 5 - totalDisciplineDots(d)))}</span></span></div>
         <div class="sheet-powers">${allPowers(d).map((id) => powerById(id)).sort((a, b) => a.level - b.level).map((p) => `<span>${p.level} · ${esc(p.name)}</span>`).join('')}</div>
       </div>`).join('');
     const ritualNames = (disciplineDots('bloodSorcery') && state.ritual ? [state.ritual] : []).concat(state.xp.rituals).map((id) => ritualById(id).name);
     const ritualRow = ritualNames.length ? `<div class="sheet-disc"><div class="sheet-attr"><span>${termLink('ritual', ritualNames.length > 1 ? 'Ритуали' : 'Ритуал')}</span><span>${esc(ritualNames.join(', '))}</span></div></div>` : '';
-    const discBlock = isThinBlood(clan)
-      ? `<p>${esc(discs)} — узгодьте з Оповідачем.</p>`
-      : `<div class="sheet-discs">${discRows}${ritualRow}</div>`;
+    const recipeNames = (state.xp.recipes || []).map((id) => powerById(id)).sort((a, b) => a.level - b.level).map((p) => `${p.level} · ${p.name}`);
+    const recipeRow = recipeNames.length ? `<div class="sheet-disc"><div class="sheet-attr"><span>Додаткові рецепти</span><span>${esc(recipeNames.join(', '))}</span></div></div>` : '';
+    const discBlock = isThinBlood(clan) && !discRows
+      ? '<p>Немає дисциплін (Алхімію рідкокровців дає чеснота «Рідкокровець-алхімік»).</p>'
+      : `<div class="sheet-discs">${discRows}${ritualRow}${recipeRow}</div>`;
     const skillSpecs = (id) => specialtyList(true).filter((s) => s.skill === id).map((s) => s.text);
     const skillCols = Object.keys(VTM.attributeGroups).map((group) => `
       <div>
@@ -2398,7 +2608,7 @@
         ${VTM.skills.filter((s) => s.group === group).map((s) => {
           const sp = skillSpecs(s.id);
           return `
-          <div class="sheet-attr"><span>${termLink(s.id, esc(s.name))}${sp.length ? ` <small class="sheet-spec">${esc(sp.join(', '))}</small>` : ''}</span><span class="dots">${dots(finalSkill(s.id))}<span class="dots-empty">${'○'.repeat(5 - finalSkill(s.id))}</span></span></div>`;
+          <div class="sheet-attr"><span>${termLink(s.id, esc(s.name))}${sp.length ? ` <small class="sheet-spec">${esc(sp.join(', '))}</small>` : ''}</span><span class="dots">${dots(finalSkill(s.id))}<span class="dots-empty">${'○'.repeat(Math.max(0, 5 - finalSkill(s.id)))}</span></span></div>`;
         }).join('')}
       </div>`).join('');
 
@@ -2415,7 +2625,7 @@
             <div class="detail-sub">${esc(c.concept)} · ${esc(clan.name)}</div>
             <div class="chips">
               <span class="chip">${esc(age.name)} · ${state.generation}-те покоління</span>
-              <span class="chip">Тип хижака: ${esc(r.pred.name)}</span>
+              <span class="chip">Тип хижака: ${r ? esc(r.pred.name) : 'не обрано'}</span>
             </div>
           </div>
         </div>
@@ -2441,10 +2651,10 @@
         </div>
         ${items ? `<div class="detail-section">${sectionTitle('Переваги й вади', 'advantages')}<ul class="gain-list">${items}</ul></div>` : ''}
         <div class="detail-section">${sectionTitle('Переконання та опори', 'convictions')}
-          <ul class="gain-list">${state.views.map((v) => `<li><span>${esc(v.conviction)}</span><span class="view-touch-sum">${esc(v.touchstone)}${v.touchstoneWho.trim() ? ` <small class="sheet-spec">${esc(v.touchstoneWho)}</small>` : ''}</span></li>`).join('')}</ul>
+          <ul class="gain-list">${state.views.map((v) => `<li><span>${esc(v.conviction)}</span><span class="view-touch-sum">${esc(v.touchstone)}${v.touchstoneWho.trim() ? ` <small class="sheet-spec">${esc(v.touchstoneWho)}</small>` : ''}</span></li>`).join('')}${isThinBlood(clan) && state.extraTouch.touchstone.trim() ? `<li><span class="muted">додаткова опора</span><span class="view-touch-sum">${esc(state.extraTouch.touchstone)}${state.extraTouch.touchstoneWho.trim() ? ` <small class="sheet-spec">${esc(state.extraTouch.touchstoneWho)}</small>` : ''}</span></li>` : ''}</ul>
         </div>
         ${storySheet()}
-        ${c.notes.trim() ? `<div class="detail-section">${sectionTitle('Історія та нотатки')}<p class="notes">${esc(c.notes)}</p></div>` : ''}
+        ${c.notes.trim() ? `<div class="detail-section">${sectionTitle('Ким був за життя')}<p class="notes">${esc(c.notes)}</p></div>` : ''}
         <div class="sheet-actions">
           ${IN_ARTIFACT ? '' : '<button type="button" class="btn btn-primary" id="btnPrint">Друк</button>'}
           <button type="button" class="btn${IN_ARTIFACT ? ' btn-primary' : ''}" id="btnPdf">Зберегти PDF</button>
@@ -2664,12 +2874,27 @@
       return out;
     };
     const advList = (list) => arr(list).filter((x) => advIds.includes(obj(x).id))
-      .map((x) => ({ uid: newUid(), id: x.id, dots: int(x.dots, 0, 6) || 0, note: str(x.note, 80) }));
+      .map((x) => Object.assign({ uid: newUid(), id: x.id, dots: int(x.dots, 0, 6) || 0, note: str(x.note, 80) }, x.raise === true ? { raise: true } : {}));
     const pred = obj(c.pred);
     const concept = obj(c.concept);
     const specs = obj(c.specs);
     const xp = obj(c.xp);
     const skillIds = ids(VTM.skills);
+    // Покупки за досвід не можуть підняти рису вище 5 (с. 144): обрізаємо відносно стартових значень
+    const capXp = (m, base) => {
+      const out = {};
+      Object.keys(m).forEach((k) => { const v = Math.min(m[k], 5 - (base[k] || 0)); if (v > 0) out[k] = v; });
+      return out;
+    };
+    const out = sanitizeFields();
+    out.xp.attrs = capXp(out.xp.attrs, out.attrs);
+    out.xp.skills = capXp(out.xp.skills, out.skills);
+    const discBase = Object.assign({}, out.discDots);
+    if (out.pred.discipline) discBase[out.pred.discipline] = (discBase[out.pred.discipline] || 0) + 1;
+    out.xp.discs = capXp(out.xp.discs, discBase);
+    return out;
+
+    function sanitizeFields() {
     return Object.assign(emptyState(), {
       step: int(c.step, 0, STEPS.length - 1) || 0,
       clan: oneOf(c.clan, ids(VTM.clans)),
@@ -2682,7 +2907,7 @@
         discipline: oneOf(pred.discipline, discIds),
         picks: intMap(pred.picks, ['flaw'], 0, 5),
         splits: Object.fromEntries(Object.keys(obj(pred.splits)).filter((k) => ['backgrounds', 'flaws'].includes(k))
-          .map((k) => [k, arr(pred.splits[k]).slice(0, 2).map((v) => int(v, 0, 3) || 0)])),
+          .map((k) => [k, arr(pred.splits[k]).slice(0, 6).map((v) => int(v, 0, 3) || 0)])),
       },
       concept: Object.fromEntries(Object.keys(emptyConcept()).map((k) => [k, str(concept[k], k === 'notes' ? 4000 : 120)])),
       attrs: intMap(c.attrs, ids(VTM.attributes), 1, 4),
@@ -2708,8 +2933,10 @@
         advs: advList(xp.advs),
         bp: int(xp.bp, 0, 4) || 0,
         rituals: arr(xp.rituals).filter((r) => ritualIds.includes(r)),
+        recipes: arr(xp.recipes).filter((r) => powerIds.includes(r) && powerById(r).discipline === 'thinBloodAlchemy'),
       },
       humanity8: c.humanity8 === true,
+      extraTouch: { touchstone: str(obj(c.extraTouch).touchstone, 80), touchstoneWho: str(obj(c.extraTouch).touchstoneWho, 140) },
       story: (() => {
         const st = obj(c.story);
         const tpl = emptyStory();
@@ -2732,6 +2959,7 @@
         });
       })(),
     });
+    }
   }
 
   const fileInput = document.createElement('input');
@@ -2752,7 +2980,7 @@
         return;
       }
       const apply = () => {
-        state = sanitizeCharacter(data.character);
+        state = migrate(sanitizeCharacter(data.character));
         if (!state.views.length) state.views = emptyState().views;
         save();
         render();
