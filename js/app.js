@@ -3030,6 +3030,9 @@
     next.classList.toggle('is-blocked', !!missing);
     next.setAttribute('aria-disabled', missing ? 'true' : 'false');
     next.title = missing || '';
+    // Крок щойно став завершеним — «Далі» коротко світиться, підказуючи, що можна йти далі
+    if (nextWasBlocked && !missing && !enterDir && motionOK()) replay(next, 'ready-glow');
+    nextWasBlocked = !!missing;
 
     const clan = clanById(state.clan);
     const age = ageById(state.age);
@@ -3072,16 +3075,100 @@
     }
   }
 
+  // ---------- Анімації ----------
+  // Сторінка перемальовується цілком після кожної дії, тому вхідна анімація грає лише при зміні кроку,
+  // а при кліку — коротке «натискання» саме того елемента, який обрали.
+  const motionOK = () => !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let enterDir = 'fwd'; // перше відкриття сторінки теж з анімацією
+  let leftStep = null;
+  let pickedKey = null;
+  let pickedSelf = null;
+  let nextWasBlocked = null;
+  const asideTitle = () => { const h = $view.querySelector('#detail h2, #detail h3, #detail .aside-empty'); return h ? h.textContent : ''; };
+
+  function replay(el, cls) {
+    el.classList.remove(cls);
+    void el.offsetWidth;
+    el.classList.add(cls);
+  }
+
+  // Ключ, за яким той самий елемент можна знайти після перемальовування
+  function pickKey(el) {
+    const own = [...el.attributes].filter((a) => a.name.startsWith('data-') && a.name !== 'data-search');
+    if (own.length) return el.tagName.toLowerCase() + own.map((a) => `[${a.name}="${CSS.escape(a.value)}"]`).join('');
+    const input = el.querySelector('input[name][value]');
+    if (input) return `input[name="${CSS.escape(input.name)}"][value="${CSS.escape(input.value)}"]`;
+    return null;
+  }
+
+  $view.addEventListener('click', (e) => {
+    if (!motionOK()) return;
+    const el = e.target.closest('button, .option');
+    if (!el || !$view.contains(el) || el.disabled) return;
+    pickedKey = pickKey(el);
+    pickedSelf = el;
+    // Якщо крок не перемальовувався, анімуємо елемент на місці
+    requestAnimationFrame(() => {
+      if (pickedSelf && pickedSelf.isConnected) replay(pickedSelf.closest('.option') || pickedSelf, 'just-picked');
+      pickedKey = null; pickedSelf = null;
+    });
+  }, true);
+
+  function animateAfterRender(prevBars, prevAside) {
+    if (enterDir) {
+      $view.classList.add('view-enter', `view-enter-${enterDir}`);
+      $view.querySelectorAll('.layout > :first-child > :not(#advList):not(#advEmpty), #advList .adv-card').forEach((el, i) => {
+        el.classList.add('enter-item');
+        el.style.setProperty('--i', Math.min(i, 14));
+      });
+      const stepper = document.getElementById('stepper');
+      const cur = stepper.querySelector('.is-current');
+      if (cur) cur.classList.add('step-arrive');
+      if (leftStep !== null && enterDir === 'fwd') {
+        const done = stepper.querySelector(`[data-step="${leftStep}"].is-done`);
+        if (done) done.classList.add('just-done');
+      }
+      enterDir = null;
+      return;
+    }
+    if (pickedKey) {
+      const el = $view.querySelector(pickedKey);
+      if (el) replay(el.closest('.option') || el, 'just-picked');
+      pickedKey = null; pickedSelf = null;
+    }
+    // Смужки бюджету: плавно від старого значення до нового
+    $view.querySelectorAll('.budget-bar span').forEach((el, i) => {
+      const from = prevBars[i];
+      const to = el.style.width;
+      if (from == null || from === to) return;
+      el.style.transition = 'none';
+      el.style.width = from;
+      void el.offsetWidth;
+      el.style.transition = '';
+      el.style.width = to;
+    });
+    // Бічна панель показує вже інший клан / тип хижака — м'яко проявити
+    const d = $view.querySelector('#detail');
+    if (d && asideTitle() !== prevAside) d.classList.add('aside-swap');
+  }
+
   function render() {
     hidePopover();
     while (state.step > 0 && !canOpenStep(state.step)) state.step--;
+    const anim = motionOK();
+    const prevBars = [...$view.querySelectorAll('.budget-bar span')].map((e) => e.style.width);
+    const prevAside = asideTitle();
+    $view.classList.remove('view-enter', 'view-enter-fwd', 'view-enter-back');
     STEPS[state.step].render();
     renderChrome();
     markFirstMissing();
+    if (anim) animateAfterRender(prevBars, prevAside);
+    else enterDir = null;
   }
 
   function goTo(i) {
     if (i < 0 || i >= STEPS.length || !canOpenStep(i)) return;
+    if (i !== state.step) { enterDir = i > state.step ? 'fwd' : 'back'; leftStep = state.step; }
     state.step = i;
     save();
     render();
