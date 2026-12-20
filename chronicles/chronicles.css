@@ -291,10 +291,10 @@ details.wiki[open] > summary::before { transform: rotate(90deg); }
 .art.enter .dots i.f:nth-child(n+6) { animation-delay: .25s; }
 
 /* Картинки проявляються після завантаження */
-.view img { opacity: 0; transition: opacity .5s ease, transform .35s ease, filter .35s ease; }
+.view img { opacity: 0; transition: opacity .2s ease, transform .35s ease, filter .35s ease; }
 .view img.ld { opacity: 1; }
 .art .infobox a:hover .wiki-img, .gallery a:hover img { transform: scale(1.02); filter: brightness(1.08); }
-.tile img { transition: opacity .5s ease, transform .4s ease; }
+.tile img { transition: opacity .2s ease, transform .4s ease; }
 .tile:hover img { transform: scale(1.05); }
 .tile:hover { box-shadow: 0 8px 22px rgba(0, 0, 0, .45); }
 
@@ -500,3 +500,34 @@ h2 { border-bottom: 0; background: linear-gradient(90deg, var(--line), transpare
   .lock::before, .art.enter .art-title::after, .lb, .lb img { animation: none; }
   .home-sec::before { display: none; }
 }
+
+/* ── Офіційні символи WoD (img/wod/) ─────────────────── */
+.sym { display: inline-block; width: 1em; height: 1em; background: var(--gold); vertical-align: -.12em;
+  -webkit-mask: var(--sym) center / contain no-repeat; mask: var(--sym) center / contain no-repeat; }
+.sym-i { width: 1.15em; height: 1.15em; margin-right: .35em; }
+dd .sym-i { vertical-align: -.22em; }
+.sym-hero { display: flex; justify-content: center; padding: 18px 0 14px; margin-bottom: 10px; border-bottom: 1px solid var(--line);
+  background: radial-gradient(closest-side, rgba(179, 18, 31, .22), transparent); }
+.sym-hero .sym { width: 110px; height: 110px; filter: drop-shadow(0 0 14px rgba(201, 164, 106, .35)); }
+.art { position: relative; }
+.sym-wm { position: absolute; top: -6px; right: 0; width: 150px; height: 150px; opacity: .1; pointer-events: none; z-index: 0; }
+.art.enter .sym-wm { animation: wm-in 1.2s ease both; }
+@keyframes wm-in { from { opacity: 0; transform: scale(.9) rotate(-6deg); } to { opacity: .1; transform: none; } }
+.tile .noimg { display: flex; align-items: center; justify-content: center; }
+.tile .noimg .sym { width: 64px; height: 64px; opacity: .85; transition: transform .4s ease; }
+.tile:hover .noimg .sym { transform: scale(1.08); }
+.disc-ico { width: 18px; height: 18px; vertical-align: -4px; margin-right: 6px; }
+.dev-n .disc-ico { width: 16px; height: 16px; vertical-align: -3px; }
+
+/* Пам'ятки гравця — офіційна інфографіка */
+.guides-h { margin-top: 30px; }
+.guides-note { color: var(--muted); font-size: 13px; margin: -4px 0 10px; }
+.guides { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+.guide { display: flex; gap: 12px; align-items: center; padding: 10px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px;
+  color: var(--text); text-decoration: none; transition: border-color .2s, transform .2s; }
+.guide:hover { border-color: var(--gold); transform: translateY(-2px); }
+.guide img { width: 64px; height: 84px; object-fit: cover; object-position: top; border-radius: 6px; border: 1px solid var(--line); flex: none; }
+.guide span { display: flex; flex-direction: column; }
+.guide b { font-family: var(--serif); font-size: 18px; }
+.guide small { color: var(--muted); font-size: 12px; }
+@media (prefers-reduced-motion: reduce) { .art.enter .sym-wm { animation: none; } }

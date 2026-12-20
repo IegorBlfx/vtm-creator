@@ -4,6 +4,9 @@
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const ladder = (from, extra, mult) => { let c = 0; for (let l = from + 1; l <= from + extra; l++) c += l * mult; return c; };
   const dots = (base, extra, max) => '<span class="dots">' + '<i class="f"></i>'.repeat(base) + '<i class="f n"></i>'.repeat(extra) + '<i></i>'.repeat(Math.max(0, max - base - extra)) + '</span>';
+  // Іконки дисциплін — офіційні символи WoD (tools/build_wod_assets.py)
+  const DISC_ICO = { 'Анімалізм': 'animalism', 'Ауспекс': 'auspex', 'Домінування': 'dominate', 'Затьмарення': 'obfuscate', 'Могутність': 'potence',
+    'Перетворення': 'protean', 'Присутність': 'presence', 'Стійкість': 'fortitude', 'Стрімкість': 'celerity', 'Чари Крові': 'blood-sorcery' };
   const emptyPlan = () => ({ attrs: {}, skills: {}, discs: {}, bp: 0, specs: [], advs: [], note: '' });
 
   function setup(box) {
@@ -48,7 +51,8 @@
       const left = J.left - total();
       const canAdd = base + extra < max && next <= left;
       const tip = base + extra >= max ? 'Максимум' : next > left ? 'Не вистачає досвіду' : `Наступна крапка: ${next} XP`;
-      return `<div class="dev-row${extra ? ' on' : ''}"><span class="dev-n">${esc(n)}</span>${dots(base, extra, max)}
+      const ico = kind === 'discs' && DISC_ICO[n] ? `<img class="disc-ico" src="img/wod/disc-${DISC_ICO[n]}.png" alt="">` : '';
+      return `<div class="dev-row${extra ? ' on' : ''}"><span class="dev-n">${ico}${esc(n)}</span>${dots(base, extra, max)}
         <span class="dev-ctl"><button type="button" data-k="${kind}" data-n="${esc(n)}" data-d="-1" ${extra ? '' : 'disabled'} aria-label="Прибрати">−</button>
         <button type="button" class="plus" data-k="${kind}" data-n="${esc(n)}" data-d="1" ${canAdd ? '' : 'disabled'} title="${tip}">+${base + extra < max ? ' ' + next : ''}</button></span></div>`;
     }
