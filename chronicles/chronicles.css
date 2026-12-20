@@ -100,3 +100,13 @@ details.pc[open] > summary { border-bottom: 1px solid var(--line); background: v
 .lock button { padding: 10px; border: 0; border-radius: var(--radius); background: var(--blood); color: #fff; font: 600 15px var(--sans); cursor: pointer; }
 .lock button:hover { background: var(--blood-hi); }
 .lock .err { color: var(--blood-hi); margin: 0; }
+
+/* Аватарки персонажів гравців */
+.avatars { display: flex; flex-wrap: wrap; gap: 14px; margin: 14px 0 4px; justify-content: center; }
+.chron-list .avatars { justify-content: flex-start; }
+.avatars figure { margin: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; width: 76px; }
+.avatars img { width: 64px; height: 64px; border-radius: 50%; object-fit: cover; object-position: 50% 25%; border: 2px solid var(--line); box-shadow: 0 0 10px rgba(179, 18, 31, .35); }
+.avatars figcaption { font: 500 12px var(--sans); color: var(--muted); text-align: center; }
+.chron-list a.avatars-link { display: block; font: inherit; }
+.chron-list a.avatars-link:hover img { border-color: var(--blood-hi); }
+.lock .avatars img { width: 72px; height: 72px; }
