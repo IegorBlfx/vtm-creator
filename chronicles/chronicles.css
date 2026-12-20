@@ -91,3 +91,12 @@ details.pc[open] > summary { border-bottom: 1px solid var(--line); background: v
   .links { margin-left: 0; width: 100%; gap: 14px; }
   table { display: block; overflow-x: auto; }
 }
+
+/* Замок хроніки */
+.lock { max-width: 360px; margin: 60px auto; display: flex; flex-direction: column; gap: 12px; text-align: center; }
+.lock h1 { font-size: 30px; }
+.lock input[type=password] { padding: 10px 12px; border-radius: var(--radius); border: 1px solid var(--line); background: var(--surface); color: var(--text); font: inherit; }
+.lock .remember { color: var(--muted); font-size: 13px; display: flex; gap: 8px; justify-content: center; align-items: center; }
+.lock button { padding: 10px; border: 0; border-radius: var(--radius); background: var(--blood); color: #fff; font: 600 15px var(--sans); cursor: pointer; }
+.lock button:hover { background: var(--blood-hi); }
+.lock .err { color: var(--blood-hi); margin: 0; }
