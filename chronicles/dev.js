@@ -39,7 +39,7 @@
       });
       if (plan.bp) out.push({ what: `Сила Крові ${D.bp} → ${D.bp + plan.bp}`, cost: ladder(D.bp, plan.bp, 10) });
       plan.specs.forEach((s) => out.push({ what: `Спеціалізація: ${s.skill} (${s.text})`, cost: 3 }));
-      plan.advs.forEach((a) => out.push({ what: `Перевага: ${a.text} ${'•'.repeat(a.dots)}`, cost: 3 * a.dots, flags: ['узгодити з Оповідачем'] }));
+      plan.advs.forEach((a) => out.push({ what: `Перевага: ${a.raise ? a.text : a.text + ' ' + '•'.repeat(a.dots)}`, cost: 3 * a.dots, flags: ['узгодити з Оповідачем'] }));
       return out;
     }
     const total = () => items().reduce((s, i) => s + i.cost, 0);
@@ -80,8 +80,10 @@
         <div class="dev-list">${plan.specs.map((s, i) => `<div class="dev-row on"><span class="dev-n">${esc(s.skill)}: ${esc(s.text)}</span><span class="dev-ctl"><button type="button" data-del="specs" data-i="${i}">−</button> <span class="dev-c">3</span></span></div>`).join('')}
           <form class="dev-add dev-spec"><select required><option value="">навичка…</option>${withDots.map((n) => `<option>${esc(n)}</option>`).join('')}</select><input required placeholder="спеціалізація"><button ${left >= 3 ? '' : 'disabled'}>+ 3</button></form></div>
         <h3>Переваги</h3>
-        <div class="dev-list">${plan.advs.map((a, i) => `<div class="dev-row on"><span class="dev-n">${esc(a.text)} ${'•'.repeat(a.dots)}</span><span class="dev-ctl"><button type="button" data-del="advs" data-i="${i}">−</button> <span class="dev-c">${a.dots * 3}</span></span></div>`).join('')}
-          <form class="dev-add dev-adv"><input required placeholder="перевага або нова крапка (наприклад: Контакти — поліція)"><select>${[1, 2, 3, 4, 5].map((d) => `<option value="${d}">${'•'.repeat(d)}</option>`).join('')}</select><button ${left >= 3 ? '' : 'disabled'}>+</button></form></div>
+        <div class="dev-list">${plan.advs.map((a, i) => `<div class="dev-row on"><span class="dev-n">${esc(a.text)}${a.raise ? '' : ' ' + '•'.repeat(a.dots)}</span><span class="dev-ctl"><button type="button" data-del="advs" data-i="${i}">−</button> <span class="dev-c">${a.dots * 3}</span></span></div>`).join('')}
+          <button type="button" class="dev-pick" ${left >= 3 ? '' : 'disabled'}>＋ Обрати перевагу з переліку</button>
+          <details class="dev-other"><summary>Аркуш історії чи щось поза переліком</summary>
+          <form class="dev-add dev-adv"><input required placeholder="наприклад: «Високий клан» — «Павич»"><select>${[1, 2, 3, 4, 5].map((d) => `<option value="${d}">${'•'.repeat(d)}</option>`).join('')}</select><button ${left >= 3 ? '' : 'disabled'}>+</button></form></details></div>
         <div class="dev-cart">
           <h3>Заявка</h3>
           ${its.length ? `<ul>${its.map((i) => `<li><span>${esc(i.what)}${(i.flags || []).map((f) => `<em>⚠ ${esc(f)}</em>`).join('')}</span><b>${i.cost}</b></li>`).join('')}</ul><p class="dev-total">Разом <b>${spentNow}</b> XP · залишиться <b>${left}</b></p>` : '<p class="dev-empty">Натисніть «+» біля риси, щоб додати її до заявки.</p>'}
@@ -108,7 +110,8 @@
         else { plan[k][n] = Math.max(0, (plan[k][n] || 0) + d); if (!plan[k][n]) delete plan[k][n]; }
         // Спеціалізація без крапок у навичці недійсна
         plan.specs = plan.specs.filter((s) => skillBase(s.skill) + (plan.skills[s.skill] || 0) > 0);
-      } else if (b.dataset.del) plan[b.dataset.del].splice(+b.dataset.i, 1);
+      } else if (b.classList.contains('dev-pick')) { openPicker(); return; }
+      else if (b.dataset.del) plan[b.dataset.del].splice(+b.dataset.i, 1);
       else if (b.classList.contains('dev-reset')) { plan = Object.assign(emptyPlan(), { note: plan.note }); }
       else if (b.classList.contains('dev-copy')) {
         const text = request();
@@ -140,6 +143,77 @@
       else plan.advs.push({ text: f.querySelector('input').value.trim(), dots: +f.querySelector('select').value });
       save(); render();
     });
+
+    // ── Перелік переваг (чесноти й надбання з js/data/advantages.js) ──
+    const KIND = { background: 'Надбання', merit: 'Чесноти' };
+    const baseName = (label) => label.replace(/\s*\(.*?\)/g, '').trim();
+    let dlg = null;
+    let opts = [];
+
+    function advOptions(a, left) {
+      const owned = (D.advs || []).filter(([label]) => baseName(label) === a.name);
+      const out = [];
+      owned.forEach(([label, od, detail]) => {
+        a.dots.filter((l) => l > od).forEach((l) => out.push({
+          label: `${detail ? esc(detail.split(/[,;]/)[0]) + ': ' : ''}${'•'.repeat(od)} → ${'•'.repeat(l)}`,
+          cost: (l - od) * 3, dots: l - od, text: `${label} ${'•'.repeat(od)} → ${'•'.repeat(l)}${detail ? ' (' + detail.split(/[,;]/)[0] + ')' : ''}`, raise: true,
+        }));
+      });
+      if (!owned.length || a.multi) {
+        a.dots.forEach((l) => out.push({ label: (owned.length ? 'нова ' : '') + '•'.repeat(l), cost: l * 3, dots: l, text: a.name }));
+      }
+      return out.map((o) => Object.assign(o, { ok: o.cost <= left }));
+    }
+
+    function openPicker() {
+      const all = ((window.VTM && window.VTM.advantages) || []).filter((a) => KIND[a.kind] && !(a.forbidClans || []).includes(D.clanId));
+      if (!all.length) { alert('Перелік переваг не завантажився — оновіть сторінку.'); return; }
+      const ownedGroups = new Set(all.filter((a) => a.group && (D.advs || []).some(([l]) => baseName(l) === a.name)).map((a) => a.group));
+      const left = J.left - total();
+      opts = [];
+      const card = (a) => {
+        const os = advOptions(a, left);
+        if (!os.length || (a.group && ownedGroups.has(a.group) && !(D.advs || []).some(([l]) => baseName(l) === a.name))) return '';
+        const chips = os.map((o) => { opts.push(o); return `<button type="button" class="chip${o.raise ? ' raise' : ''}" data-o="${opts.length - 1}" ${o.ok ? '' : 'disabled'}>${o.label} <b>${o.cost}</b></button>`; }).join('');
+        const own = (D.advs || []).filter(([l]) => baseName(l) === a.name).map(([l, d]) => `${esc(l)} ${'•'.repeat(d)}`).join(', ');
+        return `<div class="adv" data-t="${esc((a.name + ' ' + a.short + ' ' + a.cat).toLowerCase())}">
+          <div class="adv-h"><b>${esc(a.name)}</b>${own ? `<span class="adv-own">у вас: ${own}</span>` : ''}</div>
+          <p>${esc(a.short)}</p>${a.note ? `<input class="adv-note" placeholder="${esc(a.note)}">` : ''}<div class="chips">${chips}</div></div>`;
+      };
+      const groups = {};
+      all.forEach((a) => { const k = KIND[a.kind] + ' · ' + a.cat; (groups[k] = groups[k] || []).push(a); });
+      const order = Object.keys(groups).sort((x, y) => (x.startsWith('Надбання') ? 0 : 1) - (y.startsWith('Надбання') ? 0 : 1));
+      const body = order.map((k) => { const c = groups[k].map(card).join(''); return c ? `<section class="adv-cat"><h4>${esc(k)}</h4>${c}</section>` : ''; }).join('');
+      if (!dlg) {
+        dlg = document.createElement('dialog');
+        dlg.className = 'dev-dlg';
+        document.body.appendChild(dlg);
+        dlg.addEventListener('click', (e) => {
+          if (e.target === dlg || e.target.closest('.dlg-close')) { dlg.close(); return; }
+          const chip = e.target.closest('.chip');
+          if (!chip) return;
+          const o = opts[+chip.dataset.o];
+          const note = chip.closest('.adv').querySelector('.adv-note');
+          const detail = note && note.value.trim();
+          if (note && !o.raise && !detail) { note.focus(); note.classList.remove('shake'); void note.offsetWidth; note.classList.add('shake'); return; }
+          plan.advs.push({ text: o.text + (detail && !o.raise ? ' — ' + detail : ''), dots: o.dots, raise: !!o.raise });
+          save(); dlg.close(); render();
+        });
+        dlg.addEventListener('input', (e) => {
+          if (!e.target.classList.contains('dlg-search')) return;
+          const q = e.target.value.trim().toLowerCase();
+          dlg.querySelectorAll('.adv').forEach((c) => { c.hidden = q && !c.dataset.t.includes(q); });
+          dlg.querySelectorAll('.adv-cat').forEach((c) => { c.hidden = !c.querySelector('.adv:not([hidden])'); });
+        });
+      }
+      dlg.innerHTML = `<div class="dlg-head"><b>Переваги</b><span>доступно ${left} XP · 3 XP за крапку [с. 151]</span>
+          <button type="button" class="dlg-close" aria-label="Закрити">✕</button></div>
+        <input class="dlg-search" type="search" placeholder="Пошук: контакти, ресурси, мова…">
+        <div class="dlg-body">${body}</div>
+        <p class="dev-hint">Опис — стисло за базовою книгою [с. 179–194]. Покупку переваги погоджують з Оповідачем.</p>`;
+      dlg.showModal();
+      dlg.querySelector('.dlg-search').focus();
+    }
 
     async function unlock(pw, keep) {
       J = JSON.parse(await window.chronDecrypt(V, pw));
