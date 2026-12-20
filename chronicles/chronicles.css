@@ -531,3 +531,15 @@ dd .sym-i { vertical-align: -.22em; }
 .guide b { font-family: var(--serif); font-size: 18px; }
 .guide small { color: var(--muted); font-size: 12px; }
 @media (prefers-reduced-motion: reduce) { .art.enter .sym-wm { animation: none; } }
+
+/* Нова дисципліна — кнопки з офіційними ромбами */
+.disc-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 6px; padding: 8px 0 2px; }
+.disc-btn { display: flex; align-items: center; gap: 8px; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--surface-2); color: var(--text); font: 14px var(--sans); cursor: pointer; text-align: left; transition: border-color .2s, transform .15s; }
+.disc-btn:hover:not(:disabled) { border-color: var(--gold); transform: translateY(-1px); }
+.disc-btn:disabled { opacity: .45; cursor: not-allowed; }
+.disc-btn .disc-ico { width: 22px; height: 22px; margin: 0; vertical-align: 0; }
+.disc-btn span { flex: 1; }
+.disc-btn small { color: var(--muted); font-size: 12px; white-space: nowrap; }
+/* Категорії в переліку переваг */
+.adv-ico { width: 18px; height: 18px; vertical-align: -3px; margin-right: 8px; color: var(--gold); }

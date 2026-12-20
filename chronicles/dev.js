@@ -7,6 +7,10 @@
   // Іконки дисциплін — офіційні символи WoD (tools/build_wod_assets.py)
   const DISC_ICO = { 'Анімалізм': 'animalism', 'Ауспекс': 'auspex', 'Домінування': 'dominate', 'Затьмарення': 'obfuscate', 'Могутність': 'potence',
     'Перетворення': 'protean', 'Присутність': 'presence', 'Стійкість': 'fortitude', 'Стрімкість': 'celerity', 'Чари Крові': 'blood-sorcery' };
+  // Іконки категорій переваг — Lucide (ISC), https://lucide.dev
+  const ADV_ICO = { "Прихисток": "<path d=\"M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8\" /> <path d=\"M3 10a2 2 0 0 1 .709-1.528l7-6a2 2 0 0 1 2.582 0l7 6A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z\" />", "Ресурси": "<path d=\"M13.744 17.736a6 6 0 1 1-7.48-7.48\" /> <path d=\"M15 6h1v4\" /> <path d=\"m6.134 14.768.866-.5 2 3.464\" /> <circle cx=\"16\" cy=\"8\" r=\"6\" />", "Контакти": "<path d=\"M13.832 16.568a1 1 0 0 0 1.213-.303l.355-.465A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.468.351a1 1 0 0 0-.292 1.233 14 14 0 0 0 6.392 6.384\" />", "Союзники": "<path d=\"m11 17 2 2a1 1 0 1 0 3-3\" /> <path d=\"m14 14 2.5 2.5a1 1 0 1 0 3-3l-3.88-3.88a3 3 0 0 0-4.24 0l-.88.88a1 1 0 1 1-3-3l2.81-2.81a5.79 5.79 0 0 1 7.06-.87l.47.28a2 2 0 0 0 1.42.25L21 4\" /> <path d=\"m21 3 1 11h-2\" /> <path d=\"M3 3 2 14l6.5 6.5a1 1 0 1 0 3-3\" /> <path d=\"M3 4h8\" />", "Вплив": "<path d=\"M10 18v-7\" /> <path d=\"M11.119 2.205a2 2 0 0 1 1.762 0l7.84 3.846A.5.5 0 0 1 20.5 7h-17a.5.5 0 0 1-.22-.949z\" /> <path d=\"M14 18v-7\" /> <path d=\"M18 18v-7\" /> <path d=\"M3 22h18\" /> <path d=\"M6 18v-7\" />", "Статус": "<path d=\"M11.562 3.266a.5.5 0 0 1 .876 0L15.39 8.87a1 1 0 0 0 1.516.294L21.183 5.5a.5.5 0 0 1 .798.519l-2.834 10.246a1 1 0 0 1-.956.734H5.81a1 1 0 0 1-.957-.734L2.02 6.02a.5.5 0 0 1 .798-.519l4.276 3.664a1 1 0 0 0 1.516-.294z\" /> <path d=\"M5 21h14\" />", "Слава": "<path d=\"M11.525 2.295a.53.53 0 0 1 .95 0l2.31 4.679a2.12 2.12 0 0 0 1.595 1.16l5.166.756a.53.53 0 0 1 .294.904l-3.736 3.638a2.12 2.12 0 0 0-.611 1.878l.882 5.14a.53.53 0 0 1-.771.56l-4.618-2.428a2.12 2.12 0 0 0-1.973 0L6.396 21.01a.53.53 0 0 1-.77-.56l.881-5.139a2.12 2.12 0 0 0-.611-1.879L2.16 9.795a.53.53 0 0 1 .294-.906l5.165-.755a2.12 2.12 0 0 0 1.597-1.16z\" />", "Зовнішність": "<path d=\"M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z\" /> <path d=\"M20 2v4\" /> <path d=\"M22 4h-4\" /> <circle cx=\"4\" cy=\"20\" r=\"2\" />", "Знання мов": "<path d=\"m5 8 6 6\" /> <path d=\"m4 14 6-6 2-3\" /> <path d=\"M2 5h12\" /> <path d=\"M7 2h1\" /> <path d=\"m22 22-5-10-5 10\" /> <path d=\"M14 18h6\" />", "Отара": "<path d=\"M7 16.3c2.2 0 4-1.83 4-4.05 0-1.16-.57-2.26-1.71-3.19S7.29 6.75 7 5.3c-.29 1.45-1.14 2.84-2.29 3.76S3 11.1 3 12.25c0 2.22 1.8 4.05 4 4.05\" /> <path d=\"M12.56 6.6A11 11 0 0 0 14 3.02c.5 2.5 2 4.9 4 6.5s3 3.5 3 5.5a6.98 6.98 0 0 1-11.91 4.97\" />", "Харчування": "<path d=\"M12 22a7 7 0 0 0 7-7c0-2-1-3.9-3-5.5s-3.5-4-4-6.5c-.5 2.5-2 4.9-4 6.5S5 13 5 15a7 7 0 0 0 7 7\" />", "Маска": "<path d=\"M18 11c-1.5 0-2.5.5-3 2\" /> <path d=\"M4 6a2 2 0 0 0-2 2v4a5 5 0 0 0 5 5 8 8 0 0 1 5 2 8 8 0 0 1 5-2 5 5 0 0 0 5-5V8a2 2 0 0 0-2-2h-3a8 8 0 0 0-5 2 8 8 0 0 0-5-2z\" /> <path d=\"M6 11c1.5 0 2.5.5 3 2\" />", "Мавла": "<path d=\"M21.42 10.922a1 1 0 0 0-.019-1.838L12.83 5.18a2 2 0 0 0-1.66 0L2.6 9.08a1 1 0 0 0 0 1.832l8.57 3.908a2 2 0 0 0 1.66 0z\" /> <path d=\"M22 10v6\" /> <path d=\"M6 12.5V16a6 3 0 0 0 12 0v-3.5\" />", "Старизна": "<path d=\"M5 22h14\" /> <path d=\"M5 2h14\" /> <path d=\"M17 22v-4.172a2 2 0 0 0-.586-1.414L12 12l-4.414 4.414A2 2 0 0 0 7 17.828V22\" /> <path d=\"M7 2v4.172a2 2 0 0 0 .586 1.414L12 12l4.414-4.414A2 2 0 0 0 17 6.172V2\" />", "Послідовники": "<path d=\"M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2\" /> <path d=\"M16 3.128a4 4 0 0 1 0 7.744\" /> <path d=\"M22 21v-2a4 4 0 0 0-3-3.87\" /> <circle cx=\"9\" cy=\"7\" r=\"4\" />", "Пута": "<path d=\"m11 6 1.5-1.5a5 5 0 0 1 8.415 3.51A5 5 0 0 1 19.5 11.5L18 13\" /> <path d=\"m13 18-1.5 1.5a5 5 0 0 1-8.415-3.51A5 5 0 0 1 4.5 12.5L6 11\" /> <path d=\"m9 15 6-6\" />", "Мітичні": "<path d=\"M18 5h4\" /> <path d=\"M20 3v4\" /> <path d=\"M20.985 12.486a9 9 0 1 1-9.473-9.472c.405-.022.617.46.402.803a6 6 0 0 0 8.268 8.268c.344-.215.825-.004.803.401\" />", "Вживання речовин": "<path d=\"m10.5 20.5 10-10a4.95 4.95 0 1 0-7-7l-10 10a4.95 4.95 0 1 0 7 7\" /> <path d=\"m8.5 8.5 7 7\" />" };
+  const advIco = (cat) => ADV_ICO[cat] ? `<svg class="adv-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ADV_ICO[cat]}</svg>` : '';
+  const discIco = (n) => DISC_ICO[n] ? `<img class="disc-ico" src="img/wod/disc-${DISC_ICO[n]}.png" alt="">` : '';
   const emptyPlan = () => ({ attrs: {}, skills: {}, discs: {}, bp: 0, specs: [], advs: [], note: '' });
 
   function setup(box) {
@@ -51,7 +55,7 @@
       const left = J.left - total();
       const canAdd = base + extra < max && next <= left;
       const tip = base + extra >= max ? 'Максимум' : next > left ? 'Не вистачає досвіду' : `Наступна крапка: ${next} XP`;
-      const ico = kind === 'discs' && DISC_ICO[n] ? `<img class="disc-ico" src="img/wod/disc-${DISC_ICO[n]}.png" alt="">` : '';
+      const ico = kind === 'discs' ? discIco(n) : '';
       return `<div class="dev-row${extra ? ' on' : ''}"><span class="dev-n">${ico}${esc(n)}</span>${dots(base, extra, max)}
         <span class="dev-ctl"><button type="button" data-k="${kind}" data-n="${esc(n)}" data-d="-1" ${extra ? '' : 'disabled'} aria-label="Прибрати">−</button>
         <button type="button" class="plus" data-k="${kind}" data-n="${esc(n)}" data-d="1" ${canAdd ? '' : 'disabled'} title="${tip}">+${base + extra < max ? ' ' + next : ''}</button></span></div>`;
@@ -78,7 +82,7 @@
         <h3>Атрибути</h3><div class="dev-grid">${attrs}</div>
         <h3>Навички</h3><div class="dev-grid">${skills}</div>
         <h3>Дисципліни</h3><div class="dev-list">${discs}
-          ${newDiscs.length ? `<div class="dev-add"><select class="dev-newdisc"><option value="">+ нова дисципліна…</option>${newDiscs.map((n) => `<option>${esc(n)}</option>`).join('')}</select></div>` : ''}</div>
+          ${newDiscs.length ? `<details class="dev-other dev-newdiscs"><summary>＋ Нова дисципліна</summary><div class="disc-pick">${newDiscs.map((n) => `<button type="button" class="disc-btn" data-newdisc="${esc(n)}" ${discRate(n) > left ? 'disabled' : ''}>${discIco(n)}<span>${esc(n)}</span><small>${discRate(n)} XP</small></button>`).join('')}</div></details>` : ''}</div>
         <h3>Сила Крові</h3><div class="dev-list">${row('bp', 'Сила Крові', D.bp, plan.bp, D.bpMax, (D.bp + plan.bp + 1) * 10)}</div>
         <h3>Спеціалізації</h3>
         <div class="dev-list">${plan.specs.map((s, i) => `<div class="dev-row on"><span class="dev-n">${esc(s.skill)}: ${esc(s.text)}</span><span class="dev-ctl"><button type="button" data-del="specs" data-i="${i}">−</button> <span class="dev-c">3</span></span></div>`).join('')}
@@ -114,7 +118,8 @@
         else { plan[k][n] = Math.max(0, (plan[k][n] || 0) + d); if (!plan[k][n]) delete plan[k][n]; }
         // Спеціалізація без крапок у навичці недійсна
         plan.specs = plan.specs.filter((s) => skillBase(s.skill) + (plan.skills[s.skill] || 0) > 0);
-      } else if (b.classList.contains('dev-pick')) { openPicker(); return; }
+      } else if (b.dataset.newdisc) { plan.discs[b.dataset.newdisc] = 1; }
+      else if (b.classList.contains('dev-pick')) { openPicker(); return; }
       else if (b.dataset.del) plan[b.dataset.del].splice(+b.dataset.i, 1);
       else if (b.classList.contains('dev-reset')) { plan = Object.assign(emptyPlan(), { note: plan.note }); }
       else if (b.classList.contains('dev-copy')) {
@@ -130,11 +135,6 @@
         return;
       } else return;
       save(); render();
-    });
-    panel.addEventListener('change', (e) => {
-      if (e.target.classList.contains('dev-newdisc') && e.target.value) {
-        plan.discs[e.target.value] = 1; save(); render();
-      }
     });
     panel.addEventListener('input', (e) => { if (e.target.classList.contains('dev-note')) { plan.note = e.target.value; save(); } });
     panel.addEventListener('submit', (e) => {
@@ -187,7 +187,7 @@
       const groups = {};
       all.forEach((a) => { const k = KIND[a.kind] + ' · ' + a.cat; (groups[k] = groups[k] || []).push(a); });
       const order = Object.keys(groups).sort((x, y) => (x.startsWith('Надбання') ? 0 : 1) - (y.startsWith('Надбання') ? 0 : 1));
-      const body = order.map((k) => { const c = groups[k].map(card).join(''); return c ? `<section class="adv-cat"><h4>${esc(k)}</h4>${c}</section>` : ''; }).join('');
+      const body = order.map((k) => { const c = groups[k].map(card).join(''); return c ? `<section class="adv-cat"><h4>${advIco(k.split(' · ')[1])}${esc(k)}</h4>${c}</section>` : ''; }).join('');
       if (!dlg) {
         dlg = document.createElement('dialog');
         dlg.className = 'dev-dlg';
