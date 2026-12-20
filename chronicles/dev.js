@@ -81,7 +81,7 @@
           <form class="dev-add dev-spec"><select required><option value="">навичка…</option>${withDots.map((n) => `<option>${esc(n)}</option>`).join('')}</select><input required placeholder="спеціалізація"><button ${left >= 3 ? '' : 'disabled'}>+ 3</button></form></div>
         <h3>Переваги</h3>
         <div class="dev-list">${plan.advs.map((a, i) => `<div class="dev-row on"><span class="dev-n">${esc(a.text)}${a.raise ? '' : ' ' + '•'.repeat(a.dots)}</span><span class="dev-ctl"><button type="button" data-del="advs" data-i="${i}">−</button> <span class="dev-c">${a.dots * 3}</span></span></div>`).join('')}
-          <button type="button" class="dev-pick" ${left >= 3 ? '' : 'disabled'}>＋ Обрати перевагу з переліку</button>
+          <button type="button" class="dev-pick">＋ Обрати перевагу з переліку</button>
           <details class="dev-other"><summary>Аркуш історії чи щось поза переліком</summary>
           <form class="dev-add dev-adv"><input required placeholder="наприклад: «Високий клан» — «Павич»"><select>${[1, 2, 3, 4, 5].map((d) => `<option value="${d}">${'•'.repeat(d)}</option>`).join('')}</select><button ${left >= 3 ? '' : 'disabled'}>+</button></form></details></div>
         <div class="dev-cart">
@@ -206,7 +206,7 @@
           dlg.querySelectorAll('.adv-cat').forEach((c) => { c.hidden = !c.querySelector('.adv:not([hidden])'); });
         });
       }
-      dlg.innerHTML = `<div class="dlg-head"><b>Переваги</b><span>доступно ${left} XP · 3 XP за крапку [с. 151]</span>
+      dlg.innerHTML = `<div class="dlg-head"><b>Переваги</b><span>доступно ${left} XP · 3 XP за крапку [с. 151]${left < 3 ? ' · <em>зараз вистачає лише на перегляд</em>' : ''}</span>
           <button type="button" class="dlg-close" aria-label="Закрити">✕</button></div>
         <input class="dlg-search" type="search" placeholder="Пошук: контакти, ресурси, мова…">
         <div class="dlg-body">${body}</div>
