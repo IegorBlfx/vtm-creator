@@ -1,4 +1,4 @@
-// Планувальник розвитку PC: журнал досвіду під особистим паролем, покупки за цінами базової книги [с. 151].
+// Планувальник розвитку PC: журнал досвіду під особистим паролем, покупки за цінами базової книги.
 // Сайт нічого не зберігає на сервері: гравець складає заявку й надсилає її Оповідачу.
 (() => {
   const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -40,8 +40,8 @@
         if (!x) return;
         const b = discBase(n);
         const flags = ['силу кожного нового рівня обрати з Оповідачем'];
-        if (!b && !D.caitiff && !D.clanDiscs.includes(n)) flags.unshift('нова позакланова дисципліна: треба скуштувати Крові того, хто нею володіє [с. 244]');
-        if (n === 'Чари Крові') flags.unshift('Чари Крові: потрібен учитель [с. 277]');
+        if (!b && !D.caitiff && !D.clanDiscs.includes(n)) flags.unshift('нова позакланова дисципліна: треба скуштувати Крові того, хто нею володіє');
+        if (n === 'Чари Крові') flags.unshift('Чари Крові: потрібен учитель');
         out.push({ what: `${n} ${b} → ${b + x}`, cost: ladder(b, x, discRate(n)), flags });
       });
       if (plan.bp) out.push({ what: `Сила Крові ${D.bp} → ${D.bp + plan.bp}`, cost: ladder(D.bp, plan.bp, 10) });
@@ -78,7 +78,7 @@
           <button type="button" class="dev-lock" title="Сховати журнал і забути пароль на цьому пристрої">Вийти</button>
         </div>
         <details class="dev-log"><summary>Журнал досвіду (${J.log.length})</summary><table>${log || '<tr><td>Записів ще немає</td></tr>'}</table></details>
-        <p class="dev-hint">Ціни: атрибут — новий рівень × 5, навичка — × 3, кланова дисципліна — × 5, позакланова — × 7${D.caitiff ? ', каїтифська — × 6' : ''}, спеціалізація — 3, перевага — 3 за крапку, Сила Крові — × 10 [с. 151]. Рівні не пропускаються.</p>
+        <p class="dev-hint">Ціни: атрибут — новий рівень × 5, навичка — × 3, кланова дисципліна — × 5, позакланова — × 7${D.caitiff ? ', каїтифська — × 6' : ''}, спеціалізація — 3, перевага — 3 за крапку, Сила Крові — × 10. Рівні не пропускаються.</p>
         <h3>Атрибути</h3><div class="dev-grid">${attrs}</div>
         <h3>Навички</h3><div class="dev-grid">${skills}</div>
         <h3>Дисципліни</h3><div class="dev-list">${discs}
@@ -210,11 +210,11 @@
           dlg.querySelectorAll('.adv-cat').forEach((c) => { c.hidden = !c.querySelector('.adv:not([hidden])'); });
         });
       }
-      dlg.innerHTML = `<div class="dlg-head"><b>Переваги</b><span>доступно ${left} XP · 3 XP за крапку [с. 151]${left < 3 ? ' · <em>зараз вистачає лише на перегляд</em>' : ''}</span>
+      dlg.innerHTML = `<div class="dlg-head"><b>Переваги</b><span>доступно ${left} XP · 3 XP за крапку${left < 3 ? ' · <em>зараз вистачає лише на перегляд</em>' : ''}</span>
           <button type="button" class="dlg-close" aria-label="Закрити">✕</button></div>
         <input class="dlg-search" type="search" placeholder="Пошук: контакти, ресурси, мова…">
         <div class="dlg-body">${body}</div>
-        <p class="dev-hint">Опис — стисло за базовою книгою [с. 179–194]. Покупку переваги погоджують з Оповідачем.</p>`;
+        <p class="dev-hint">Опис — стисло за базовою книгою. Покупку переваги погоджують з Оповідачем.</p>`;
       dlg.showModal();
       dlg.querySelector('.dlg-search').focus();
     }
